@@ -4,7 +4,12 @@ HideWave oculta archivos dentro de un audio y permite recuperarlos con una contr
 
 ## Ejecutar en Windows
 
-En Windows de 64 bits, abre **`hidewave-desktop.exe`** con doble clic. Para usar los comandos desde PowerShell, utiliza **`hidewave.exe`**. Rust y Cargo se necesitan para compilar desde el código fuente.
+Descarga el ejecutable que quieras usar en Windows x64 desde **Assets** en [GitHub Releases](https://github.com/azalorenzo/HideWave/releases/latest).
+
+- **`hidewave-desktop.exe`** abre la interfaz gráfica con doble clic.
+- **`hidewave.exe`** se ejecuta desde PowerShell. Abre la terminal en la carpeta donde lo descargaste y ejecuta `.\hidewave.exe --help` para consultar los comandos.
+
+Rust y Cargo solo se necesitan para compilar desde el código fuente.
 
 HideWave busca las herramientas de audio en el equipo donde se ejecuta. Puedes abrir y guardar WAV usando el ejecutable por sí solo. Para los demás formatos, necesitas tener disponibles las herramientas de la tabla, tanto si descargaste el ejecutable como si lo compilaste desde el código.
 
