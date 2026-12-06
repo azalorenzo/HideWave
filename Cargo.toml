@@ -1,0 +1,40 @@
+[package]
+name = "hidewave"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+aes = "0.8"
+aes-gcm = "0.10"
+argon2 = { version = "0.5", features = ["zeroize"] }
+chacha20poly1305 = "0.10"
+eframe = { version = "0.33", default-features = false, features = ["accesskit", "default_fonts", "glow", "x11"], optional = true }
+getrandom = "0.4"
+hmac = "0.12"
+rfd = { version = "0.15", optional = true }
+rpassword = "7"
+sha1 = "0.10"
+sha2 = "0.10"
+subtle = "2"
+tempfile = "3"
+zeroize = "1"
+
+[features]
+desktop = ["dep:eframe", "dep:rfd", "dep:image", "dep:raw-window-handle", "dep:windows", "dep:windows-core", "dep:windows-sys"]
+
+[target.'cfg(windows)'.dependencies]
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"], optional = true }
+raw-window-handle = { version = "0.6", optional = true }
+windows = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Com", "Win32_UI_Shell"], optional = true }
+windows-core = { version = "0.61", optional = true }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Globalization", "Win32_Graphics_Gdi", "Win32_System_LibraryLoader", "Win32_System_Memory", "Win32_System_Threading", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"], optional = true }
+
+[[bin]]
+name = "hidewave"
+path = "src/main.rs"
+
+[[bin]]
+name = "hidewave-desktop"
+path = "src/desktop/main.rs"
+required-features = ["desktop"]
