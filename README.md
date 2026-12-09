@@ -1,56 +1,58 @@
 # HideWave
 
-HideWave oculta archivos dentro de un audio y permite recuperarlos con una contraseña y, si se usaron, archivos llave. Incluye una aplicación de escritorio para Windows y una herramienta de consola. El audio portador original se conserva y el resultado protegido se guarda en otro archivo.
+**English** · [Español](README.es.md)
 
-## Ejecutar en Windows
+HideWave is an audio steganography tool that hides files inside audio and recovers them with a password and any key files you used. It includes a Windows desktop app and a command-line tool. HideWave creates a separate protected audio file and preserves the original carrier.
 
-Descarga el ejecutable que quieras usar en Windows x64 desde **Assets** en [GitHub Releases](https://github.com/azalorenzo/HideWave/releases/latest).
+<a name="ejecutar-en-windows"></a>
 
-- **`hidewave-desktop.exe`** abre la interfaz gráfica con doble clic.
-- **`hidewave.exe`** se ejecuta desde PowerShell. Abre la terminal en la carpeta donde lo descargaste y ejecuta `.\hidewave.exe --help` para consultar los comandos.
+## Run on Windows
 
-Rust y Cargo solo se necesitan para compilar desde el código fuente.
+Download the Windows x64 executable you want from **Assets** on [GitHub Releases](https://github.com/azalorenzo/HideWave/releases/latest).
 
-HideWave busca las herramientas de audio en el equipo donde se ejecuta. Puedes abrir y guardar WAV usando el ejecutable por sí solo. Para los demás formatos, necesitas tener disponibles las herramientas de la tabla, tanto si descargaste el ejecutable como si lo compilaste desde el código.
+- Double-click **`hidewave-desktop.exe`** to open the desktop app.
+- Run **`hidewave.exe`** from PowerShell. Open a terminal in the download folder and run `.\hidewave.exe --help` to see the available commands.
 
-| Operación | Requisitos adicionales |
+Rust and Cargo are required only when building from source. To open and save WAV files, you can use either executable on its own. The other formats require the tools listed below, whether you download HideWave or build it yourself.
+
+| Operation | Additional requirements |
 | --- | --- |
-| Abrir y guardar WAV | Ninguno para procesar el audio. |
-| Abrir FLAC, APE o MP3 | `ffmpeg` y `ffprobe` en `PATH`. |
-| Guardar FLAC | `ffmpeg` y `ffprobe` en `PATH`. |
-| Guardar APE | `ffmpeg`, `ffprobe` y `MAC.exe` de Monkey’s Audio. |
+| Open and save WAV | None |
+| Open FLAC, APE, or MP3 | `ffmpeg` and `ffprobe` on `PATH` |
+| Save FLAC | `ffmpeg` and `ffprobe` on `PATH` |
+| Save APE | `ffmpeg`, `ffprobe`, and Monkey’s Audio’s `MAC.exe` |
 
-### Instalar FFmpeg y FFprobe desde PowerShell
+### Install FFmpeg and FFprobe from PowerShell
 
-En Windows, **`ffmpeg.exe` y `ffprobe.exe` vienen juntos en el mismo paquete de FFmpeg**. HideWave usa `ffprobe` para consultar el formato, los canales y la profundidad de bits, y `ffmpeg` para decodificar el audio o guardar en FLAC.
+The Windows FFmpeg package includes both **`ffmpeg.exe` and `ffprobe.exe`**. HideWave uses FFprobe to read the audio format, channel count, and bit depth, and FFmpeg to decode audio or save it as FLAC.
 
-Antes de instalar, abre PowerShell y comprueba si Windows ya encuentra los dos programas.
+Check whether PowerShell can already find both tools.
 
 ```powershell
 Get-Command ffmpeg.exe, ffprobe.exe -ErrorAction SilentlyContinue |
     Select-Object Name, Source
 ```
 
-Si aparecen los dos nombres con su ruta, ya están disponibles. Si falta alguno, instala el paquete con WinGet. Si PowerShell no reconoce `winget`, instala o actualiza **Instalador de aplicaciones** desde Microsoft Store y vuelve a abrir PowerShell. [Guía de WinGet de Microsoft](https://learn.microsoft.com/es-es/windows/package-manager/winget/)
+If both tools appear with their paths, you can use them now. If either is missing, install the package with WinGet. If PowerShell cannot find `winget`, install or update **App Installer** from the Microsoft Store, then reopen PowerShell. [Microsoft’s WinGet guide](https://learn.microsoft.com/en-us/windows/package-manager/winget/)
 
 ```powershell
 winget install --id Gyan.FFmpeg --exact --source winget
 ```
 
-Cierra y vuelve a abrir PowerShell después de instalar para que cargue el `PATH` actualizado. Comprueba que ambos comandos muestran su versión y vuelve a abrir HideWave si estaba ejecutándose.
+Open a new PowerShell window to load the updated `PATH`. Check that both commands report a version. If HideWave was open, restart it.
 
 ```powershell
 ffmpeg -version
 ffprobe -version
 ```
 
-Si prefieres trabajar sin herramientas de audio adicionales, abre un portador WAV y selecciona **WAV** en **Formato de salida**. La aplicación viene configurada para guardar en **FLAC** de forma predeterminada.
+To work without external audio tools, open a WAV carrier and select **WAV** under **Output format**. The desktop app defaults to **FLAC**.
 
-### Instalar Monkey’s Audio desde PowerShell
+### Install Monkey’s Audio from PowerShell
 
-Para **guardar** en APE, instala Monkey’s Audio además de FFmpeg. Para **abrir** un APE, basta con FFmpeg y FFprobe.
+Exporting APE requires Monkey’s Audio in addition to FFmpeg. Opening an APE file only requires FFmpeg and FFprobe.
 
-En Windows x64, ejecuta este bloque para descargar y abrir el instalador oficial. Completa el asistente y deja la carpeta de instalación predeterminada para que HideWave encuentre `MAC.exe` automáticamente. En Windows ARM64, elige el instalador ARM64 desde la página oficial. [Descargas de Monkey’s Audio](https://monkeysaudio.com/download.html)
+On Windows x64, run this block to download and open the official installer. Use the default installation folder so HideWave can locate `MAC.exe` automatically. If you are installing Monkey’s Audio on Windows ARM64, select the ARM64 installer from its official download page. [Monkey’s Audio downloads](https://monkeysaudio.com/download.html)
 
 ```powershell
 & {
@@ -60,30 +62,30 @@ En Windows x64, ejecuta este bloque para descargar y abrir el instalador oficial
 }
 ```
 
-Comprueba que el instalador dejó `MAC.exe` en la ubicación predeterminada. Si devuelve `True`, HideWave puede encontrarlo ahí aunque `MAC.exe` esté fuera de `PATH`.
+Check whether `MAC.exe` is in the default location. If this returns `True`, HideWave can find it even if it is outside `PATH`.
 
 ```powershell
 Test-Path -LiteralPath (Join-Path $env:ProgramFiles "Monkey's Audio\MAC.exe") -PathType Leaf
 ```
 
-Si instalaste Monkey’s Audio en otra carpeta, indica la ruta completa a `MAC.exe` y abre HideWave desde esa misma terminal.
+If you installed Monkey’s Audio in a different folder, set the full path to `MAC.exe` and launch HideWave from the same PowerShell window.
 
 ```powershell
-# Sustituye esta ruta por la de tu MAC.exe.
-$env:HIDEWAVE_MAC = 'D:\Aplicaciones\Monkey''s Audio\MAC.exe'
+# Replace this example with the path to your MAC.exe.
+$env:HIDEWAVE_MAC = 'D:\Applications\Monkey''s Audio\MAC.exe'
 
-# Desde la carpeta del ejecutable descargado.
+# Run from the folder where you downloaded HideWave.
 .\hidewave-desktop.exe
 
-# Si compilaste HideWave, puedes abrirlo desde la raíz del proyecto.
+# If you built HideWave, run this from the project root.
 # .\target\release\hidewave-desktop.exe
 ```
 
-## Compilar desde el código fuente
+## Build from source
 
-1. Instala [Rust estable con rustup](https://rust-lang.org/tools/install/). Incluye Cargo, que compila el proyecto y descarga sus dependencias.
-2. Si usas la cadena estándar MSVC en Windows, instala las herramientas de compilación de Visual Studio. En el instalador, selecciona **Desarrollo para el escritorio con C++**, con el compilador MSVC y el SDK de Windows. [Configuración de Rust con MSVC](https://rust-lang.github.io/rustup/installation/windows-msvc.html)
-3. Descarga el código o clónalo con Git. Desde la raíz, donde está `Cargo.toml`, compila en modo de lanzamiento.
+1. Install [stable Rust with rustup](https://rust-lang.org/tools/install/). This includes Cargo, which builds the project and downloads its dependencies.
+2. If you use the standard Windows MSVC toolchain, install the Visual Studio Build Tools. In the installer, select **Desktop development with C++** with the MSVC compiler and the Windows SDK. [Set up Rust with MSVC](https://rust-lang.github.io/rustup/installation/windows-msvc.html)
+3. Download the source or clone it with Git. Build in release mode from the directory containing `Cargo.toml`.
 
 ```powershell
 git clone https://github.com/azalorenzo/HideWave.git
@@ -91,113 +93,113 @@ cd HideWave
 cargo build --release --locked --features desktop
 ```
 
-Cargo genera los dos ejecutables en `target\release`.
+Cargo places both executables in `target\release`.
 
 ```powershell
 .\target\release\hidewave-desktop.exe
 .\target\release\hidewave.exe --help
 ```
 
-Para compilar solo la consola, usa `cargo build --release --locked --bin hidewave`. Las pruebas comprueban, entre otras cosas, que la recuperación devuelve los bytes originales de los archivos y que los audios protegidos con versiones anteriores siguen siendo compatibles.
+To build only the CLI, run `cargo build --release --locked --bin hidewave`. The tests verify that recovery returns the original file bytes and that protected audio from earlier versions remains readable.
 
 ```powershell
 cargo test --locked --features desktop
 ```
 
-## Ocultar y recuperar archivos
+## Hide and recover files
 
-### Ocultar
+### Hide files
 
-1. En **Ocultar archivos**, selecciona el audio portador o arrástralo a la ventana.
-2. Agrega los archivos que quieres ocultar y revisa el espacio libre en **Capacidad**. El selector de Windows calcula cuánto ocupará la selección y te avisa si supera el límite.
-3. En **Seguridad y exportación**, puedes elegir el cifrado, el formato de salida y añadir archivos llave. La configuración inicial usa calidad **Media**, cifrado **AES-256-GCM** y salida **FLAC**. Si vas a trabajar solo con WAV, selecciona **WAV** como salida.
-4. Pulsa **Guardar audio protegido…**, establece y confirma una contraseña de al menos ocho caracteres y elige dónde guardar el resultado.
+1. Open **Hide files** and select a carrier audio file or drop it onto the window.
+2. Add the files you want to hide and check the available space under **Capacity**. The Windows file picker calculates how much space your selection needs and warns you if it exceeds the limit.
+3. In **Security and export**, choose the cipher and output format and add any key files you want to use. The defaults are **Medium** quality, **AES-256-GCM**, and **FLAC** output. Choose **WAV** as the output format if you want to work with WAV only.
+4. Click **Save protected audio…**, enter and confirm a password of at least eight characters, then choose where to save the result.
 
-### Recuperar
+### Recover files
 
-1. En **Recuperar archivos**, abre el audio protegido que guardaste.
-2. Si usaste archivos llave, agrega una copia intacta de cada uno.
-3. Pulsa **Ver archivos** para consultar el contenido o **Extraer archivos…** para guardarlo en la carpeta que elijas. Introduce la contraseña original cuando se te pida.
+1. Open **Recover files** and select the protected audio you saved.
+2. If you used key files, add an intact copy of each one.
+3. Click **View files** to list what is inside or **Extract files…** to save the files to a folder. Enter the original password when prompted.
 
-El visor privado de Windows permite abrir imágenes PNG, JPEG y WebP compatibles desde la lista con **Ver imagen**. Admite hasta 16 MiB y 12 megapíxeles por imagen y funciona sin guardar un archivo de imagen en disco.
+On Windows, select **View image** to open a supported PNG, JPEG, or WebP image from the file list. The private viewer supports up to 16 MiB and 12 megapixels per image and displays it without writing an image file to disk.
 
-### Usar la consola
+### Use the command line
 
-Abre PowerShell para ejecutar `hidewave.exe`. Si lo descargaste por separado, abre la terminal en la carpeta que lo contiene y usa `.\hidewave.exe --help` para ver los comandos. Si compilaste el proyecto, ejecuta los ejemplos siguientes desde su raíz.
+Open PowerShell to run `hidewave.exe`. If you downloaded the executable, open PowerShell in the download folder and run `.\hidewave.exe --help` to see the available commands. If you built HideWave, run the following examples from the project root.
 
 ```powershell
 $hidewave = '.\target\release\hidewave.exe'
 & $hidewave --help
 
-# Ver el formato del audio y la capacidad de cada modo.
-& $hidewave inspect '.\portador.wav'
+# Show the audio format and capacity for each quality setting.
+& $hidewave inspect '.\carrier.wav'
 
-# Comprobar si cabe un archivo con la calidad elegida.
-& $hidewave capacity '.\portador.wav' --quality medium -- '.\documento.pdf'
+# Check whether the file fits at the selected quality.
+& $hidewave capacity '.\carrier.wav' --quality medium -- '.\document.pdf'
 
-# Ocultar un archivo y guardar el resultado.
-& $hidewave encode '.\portador.wav' -o '.\protegido.wav' -- '.\documento.pdf'
+# Hide a file and save the resulting audio.
+& $hidewave encode '.\carrier.wav' -o '.\protected.wav' -- '.\document.pdf'
 
-# Consultar o extraer lo que se guardó.
-& $hidewave list '.\protegido.wav'
-& $hidewave extract '.\protegido.wav' -o '.\recuperados'
+# List or extract the files stored in the audio.
+& $hidewave list '.\protected.wav'
+& $hidewave extract '.\protected.wav' -o '.\recovered'
 ```
 
-Cambia las rutas por las de tus archivos. Si partes del binario descargado, define `$hidewave = '.\hidewave.exe'`. La extensión del destino de `encode` elige el formato de salida entre `.wav`, `.flac` y `.ape`. Puedes añadir más archivos después de `--`. La consola pide la contraseña cuando la necesita y oculta lo que escribes.
+Replace the sample paths with your own. If you downloaded the executable, set `$hidewave = '.\hidewave.exe'`. The output filename extension selects the format for `encode`. Use `.wav`, `.flac`, or `.ape`. To hide multiple files, list them after `--`. The CLI prompts for a password when needed and hides what you type.
 
-Si quieres usar un archivo llave, genéralo y pasa la misma llave al proteger, listar o extraer.
+To use a key file, generate one and pass the same file when encoding, listing, and extracting.
 
 ```powershell
-& $hidewave keygen -o '.\respaldo.key'
-& $hidewave encode '.\portador.wav' -o '.\protegido-con-llave.wav' --key-file '.\respaldo.key' -- '.\documento.pdf'
-& $hidewave list '.\protegido-con-llave.wav' --key-file '.\respaldo.key'
-& $hidewave extract '.\protegido-con-llave.wav' -o '.\recuperados-con-llave' --key-file '.\respaldo.key'
+& $hidewave keygen -o '.\backup.key'
+& $hidewave encode '.\carrier.wav' -o '.\protected-with-key.wav' --key-file '.\backup.key' -- '.\document.pdf'
+& $hidewave list '.\protected-with-key.wav' --key-file '.\backup.key'
+& $hidewave extract '.\protected-with-key.wav' -o '.\recovered-with-key' --key-file '.\backup.key'
 ```
 
-Repite `--key-file` una vez por cada llave. Para estimar el espacio que ocupará una selección con archivos llave, añade `--keyed` al comando `capacity`.
+Repeat `--key-file` for each key file. To include the overhead of key files when estimating capacity, pass `--keyed` to `capacity`.
 
-## Formatos, profundidad de bits y capacidad
+## Formats, bit depth, and capacity
 
-| Formato | Entrada para ocultar | Salida protegida |
+| Format | Carrier input | Protected output |
 | --- | --- | --- |
-| WAV | PCM entero de 16 o 24 bits por muestra | Sí |
-| FLAC | 16 o 24 bits por muestra | Sí |
-| APE | 16 o 24 bits por muestra | Sí |
-| MP3 | Se decodifica a PCM de 16 bits antes de ocultar | — |
+| WAV | 16-bit or 24-bit integer PCM | Yes |
+| FLAC | 16 or 24 bits per sample | Yes |
+| APE | 16 or 24 bits per sample | Yes |
+| MP3 | Decoded to 16-bit PCM before embedding | — |
 
-La salida conserva la profundidad de un portador de 16 o 24 bits. Si usas WAV de 24 bits, elige PCM con muestras de tres bytes. MP3 se acepta como entrada porque HideWave puede trabajar sobre las muestras que obtiene al decodificarlo. Volver a comprimir la salida en MP3 podría cambiar los bits de las muestras donde están guardados los datos ocultos. Al compartir el audio, envía el archivo tal como se guardó y evita convertirlo, recortarlo o normalizarlo.
+HideWave preserves the bit depth of 16-bit and 24-bit carriers. For 24-bit WAV, use PCM with three bytes per sample. HideWave accepts MP3 as input by decoding it to PCM. Encoding the protected result as MP3 could alter the sample bits that hold the hidden data. When sharing protected audio, send it as saved and avoid converting, trimming, or normalizing it.
 
-La capacidad depende del número de muestras disponibles. Un audio más largo, con mayor frecuencia de muestreo o con más canales puede alojar más datos. Con la misma cantidad de muestras y la misma calidad, los portadores de 16 y 24 bits ofrecen la misma capacidad. La cabecera, los nombres de archivo y las etiquetas de autenticación ocupan parte de ese espacio.
+Capacity depends on the number of available samples. Longer audio, higher sample rates, and more channels can provide more space. At the same sample count and quality, 16-bit and 24-bit carriers offer the same capacity. Headers, file names, and authentication tags use some of that space.
 
-| Calidad | Bits usados por muestra | Capacidad bruta para 1 minuto a 44.1 kHz en estéreo |
+| Quality | Bits used per sample | Gross capacity for 1 minute of 44.1 kHz stereo audio |
 | --- | ---: | ---: |
-| Alta | 2 | ≈ 1.32 MB |
-| Media | 4 | ≈ 2.65 MB |
-| Baja | 8 | ≈ 5.29 MB |
+| High | 2 | ≈ 1.32 MB |
+| Medium | 4 | ≈ 2.65 MB |
+| Low | 8 | ≈ 5.29 MB |
 
-Alta hace cambios más pequeños en las muestras. Baja ofrece más espacio y puede introducir ruido audible. En los tres modos, la recuperación conserva los bytes del archivo oculto. Para proteger audio, las muestras deben caber en el contenedor RIFF/WAV de menos de 4 GiB que usa HideWave durante el proceso.
+High quality makes smaller changes to the samples. Low quality offers more space and can introduce audible noise. All three modes recover hidden files byte for byte. Carrier samples must fit in the RIFF/WAV container smaller than 4 GiB that HideWave uses during processing.
 
-## Cifrado y archivos llave
+## Encryption and key files
 
-HideWave cifra los nombres y el contenido de los archivos con **AES-256-GCM** o **ChaCha20-Poly1305**. Ambos cifrados también verifican la integridad de los datos. Para obtener la clave de cifrado, HideWave usa **Argon2id** con la contraseña, un valor aleatorio llamado **sal criptográfica** y, cuando se usan llaves, el contenido de esos archivos. La sal hace que la misma contraseña produzca claves distintas al proteger distintos audios.
+HideWave encrypts file names and contents with **AES-256-GCM** or **ChaCha20-Poly1305**. Both ciphers also check data integrity. HideWave uses **Argon2id** to derive an encryption key from the password, a random **cryptographic salt**, and the contents of any key files you use. With a fresh salt for each protected audio, the same password produces different encryption keys.
 
-La contraseña y la clave de cifrado quedan fuera del audio. Eliminar el diálogo de contraseña de una copia de HideWave no proporciona la clave necesaria para recuperar un archivo ya protegido. Una contraseña fácil de adivinar sigue siendo un riesgo, así que conviene usar una larga y única.
+HideWave keeps the password and encryption key out of the audio. Removing the password prompt leaves the data encrypted. Choose a long, unique password to make it harder to guess.
 
-Cada archivo llave generado contiene 32 bytes. Puedes renombrarlo o cambiar su extensión. Para recuperar el contenido deben coincidir sus bytes exactos y estar presentes todas las llaves que usaste al guardar. Si pierdes la contraseña o una llave, necesitarás una copia de esas credenciales para recuperar el contenido.
+Each generated key file contains 32 bytes. You can rename it or change its extension. Recovery requires every key file used to protect the audio, with exactly the same bytes. Keep a backup of the password and any key files you need to recover your data.
 
-## Qué significan JAN1, JAN2, JAN3 y JAN4
+## What JAN1, JAN2, JAN3, and JAN4 mean
 
-Estos cuatro caracteres identifican cómo está organizada la cabecera oculta. HideWave escribe la cabecera usando los dos bits inferiores de las primeras muestras del audio. La cabecera guarda la sal criptográfica que Argon2id necesita para volver a derivar la clave, además del tamaño del contenido cifrado. El cifrado autenticado también protege la cabecera contra alteraciones.
+These four-character identifiers describe the layout of the hidden header. HideWave stores the header in the two least significant bits of the first audio samples. The header stores the salt Argon2id needs to derive the same key during recovery, along with the size of the encrypted content. Authenticated encryption also checks the header for tampering.
 
-| Identificador | Cuándo se usa | Qué distingue a esa variante |
+| Identifier | When it is used | What it stores |
 | --- | --- | --- |
-| `JAN1` | Calidad Alta, AES-256-GCM y contraseña sola | Usa la cabecera base. |
-| `JAN2` | Calidad Alta, AES-256-GCM y archivos llave | Añade la cantidad de llaves requeridas. |
-| `JAN3` | Calidad Alta y ChaCha20-Poly1305 | Indica ChaCha20-Poly1305 y guarda cuántas llaves hacen falta, si se usaron. |
-| `JAN4` | Calidad Media o Baja, con cualquiera de los dos cifrados | Guarda el cifrado, la cantidad de llaves y los bits por muestra usados para el contenido. |
+| `JAN1` | High quality, AES-256-GCM, password only | Uses the base header. |
+| `JAN2` | High quality, AES-256-GCM, and key files | Adds the required key file count. |
+| `JAN3` | High quality and ChaCha20-Poly1305 | Identifies ChaCha20-Poly1305 and records the required key file count. |
+| `JAN4` | Medium or Low quality with either cipher | Records the cipher, key file count, and bits per sample used for the content. |
 
-Los números representan variantes del formato y la aplicación elige una según los ajustes al guardar. Al recuperar, HideWave detecta la variante automáticamente. También puede leer y extraer archivos de audios DeepSound con cabecera `DSC2`. [Implementación del formato](src/archive.rs)
+HideWave selects a format based on your settings when saving and detects it automatically during recovery. HideWave can also extract files from DeepSound audio with a `DSC2` header. [Format implementation](src/archive.rs)
 
-## Licencia
+## License
 
-HideWave se distribuye bajo la [licencia MIT](LICENSE).
+HideWave is distributed under the [MIT license](LICENSE).
