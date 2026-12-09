@@ -179,7 +179,7 @@ Alta hace cambios más pequeños en las muestras. Baja ofrece más espacio y pue
 
 ## Cifrado y archivos llave
 
-HideWave cifra los nombres y el contenido de los archivos con **AES-256-GCM** o **ChaCha20-Poly1305**. Ambos cifrados también verifican la integridad de los datos. Para obtener la clave de cifrado, HideWave usa **Argon2id** con la contraseña, una sal aleatoria y, cuando se usan llaves, el contenido de esos archivos.
+HideWave cifra los nombres y el contenido de los archivos con **AES-256-GCM** o **ChaCha20-Poly1305**. Ambos cifrados también verifican la integridad de los datos. Para obtener la clave de cifrado, HideWave usa **Argon2id** con la contraseña, un valor aleatorio llamado **sal criptográfica** y, cuando se usan llaves, el contenido de esos archivos. La sal hace que la misma contraseña produzca claves distintas al proteger distintos audios.
 
 La contraseña y la clave de cifrado quedan fuera del audio. Eliminar el diálogo de contraseña de una copia de HideWave no proporciona la clave necesaria para recuperar un archivo ya protegido. Una contraseña fácil de adivinar sigue siendo un riesgo, así que conviene usar una larga y única.
 
@@ -187,7 +187,7 @@ Cada archivo llave generado contiene 32 bytes. Puedes renombrarlo o cambiar su e
 
 ## Qué significan JAN1, JAN2, JAN3 y JAN4
 
-Estos cuatro caracteres identifican cómo está organizada la cabecera oculta. HideWave escribe la cabecera usando los dos bits inferiores de las primeras muestras del audio. La cabecera incluye la sal y el tamaño del contenido cifrado. El cifrado autenticado también protege la cabecera contra alteraciones.
+Estos cuatro caracteres identifican cómo está organizada la cabecera oculta. HideWave escribe la cabecera usando los dos bits inferiores de las primeras muestras del audio. La cabecera guarda la sal criptográfica que Argon2id necesita para volver a derivar la clave, además del tamaño del contenido cifrado. El cifrado autenticado también protege la cabecera contra alteraciones.
 
 | Identificador | Cuándo se usa | Qué distingue a esa variante |
 | --- | --- | --- |
