@@ -1,3 +1,4 @@
+use crate::localized;
 use std::fmt;
 use std::io::{self, Read, Seek};
 use std::str::FromStr;
@@ -36,10 +37,7 @@ impl Quality {
             8 => Ok(Self::High),
             4 => Ok(Self::Medium),
             2 => Ok(Self::Low),
-            _ => Err(invalid(
-                "La cabecera contiene una calidad no soportada.",
-                "The header contains an unsupported quality setting.",
-            )),
+            _ => Err(invalid(localized!(archive.unsupported_quality))),
         }
     }
 }
@@ -62,10 +60,7 @@ impl FromStr for Quality {
             "high" => Ok(Self::High),
             "medium" => Ok(Self::Medium),
             "low" => Ok(Self::Low),
-            _ => Err(invalid(
-                "La calidad debe ser high, medium o low.",
-                "Quality must be high, medium or low.",
-            )),
+            _ => Err(invalid(localized!(archive.quality_options))),
         }
     }
 }
@@ -92,10 +87,7 @@ impl FromStr for Cipher {
         match value {
             "aes-gcm" => Ok(Self::Aes),
             "chacha20-poly1305" => Ok(Self::ChaCha),
-            _ => Err(invalid(
-                "Cifrado no soportado. Usa aes-gcm o chacha20-poly1305.",
-                "Unsupported cipher. Use aes-gcm or chacha20-poly1305.",
-            )),
+            _ => Err(invalid(localized!(archive.unsupported_cipher))),
         }
     }
 }
@@ -139,10 +131,7 @@ pub(crate) fn read_hidewave_header(
                     bytes.extend(extension);
                     if &magic == b"JAN2" {
                         if details.key_count == 0 {
-                            return Err(invalid(
-                                "La cabecera JAN2 no declara archivos llave válidos.",
-                                "The JAN2 header does not declare valid key files.",
-                            ));
+                            return Err(invalid(localized!(archive.invalid_jan2_keys)));
                         }
                         details.format = "JAN2";
                     } else {
@@ -161,10 +150,7 @@ pub(crate) fn read_hidewave_header(
                         1 => Cipher::Aes,
                         2 => Cipher::ChaCha,
                         _ => {
-                            return Err(invalid(
-                                "La cabecera JAN4 contiene un cifrado no soportado.",
-                                "The JAN4 header contains an unsupported cipher.",
-                            ));
+                            return Err(invalid(localized!(archive.unsupported_jan4_cipher)));
                         }
                     });
                     details.quality = match bits {
@@ -172,10 +158,7 @@ pub(crate) fn read_hidewave_header(
                         4 => Quality::Medium,
                         8 => Quality::Low,
                         _ => {
-                            return Err(invalid(
-                                "La cabecera JAN4 contiene una calidad no soportada.",
-                                "The JAN4 header contains an unsupported quality setting.",
-                            ));
+                            return Err(invalid(localized!(archive.unsupported_jan4_quality)));
                         }
                     };
                 }
@@ -194,18 +177,12 @@ pub fn inspect(wav: &mut (impl Read + Seek), layout: &Layout) -> io::Result<Opti
     if layout.sample_width == SampleWidth::Bits16 && layout.sample_count() >= 8 {
         match &read_hidden::<4>(wav, layout, 0, 2)? {
             b"DSCF" | b"DSSF" => {
-                return Err(invalid(
-                    "Esta variante de DeepSound no está soportada.",
-                    "This DeepSound variant is unsupported.",
-                ));
+                return Err(invalid(localized!(archive.unsupported_deepsound_variant)));
             }
             b"DSC2" => {
                 let [stride, encrypted] = read_hidden(wav, layout, 8, 2)?;
                 if encrypted > 1 {
-                    return Err(invalid(
-                        "La cabecera DSC2 contiene un modo no reconocido.",
-                        "The DSC2 header contains an unrecognized mode.",
-                    ));
+                    return Err(invalid(localized!(archive.unknown_dsc2_mode)));
                 }
                 return Ok(Some(Details {
                     format: "DSC2",
@@ -244,34 +221,18 @@ pub fn occupied_bytes(
     plain
         .checked_add(tags)
         .and_then(|n| n.checked_add(header))
-        .ok_or_else(|| {
-            invalid(
-                "El tamaño total supera el límite admitido.",
-                "The total size exceeds the supported limit.",
-            )
-        })
+        .ok_or_else(|| invalid(localized!(archive.archive_size_limit)))
 }
 
 pub(crate) fn plaintext_bytes(files: &[(usize, u64)]) -> io::Result<u64> {
     if files.is_empty() || files.len() > u16::MAX as usize {
-        return Err(invalid(
-            "Selecciona entre 1 y 65535 archivos.",
-            "Select between 1 and 65,535 files.",
-        ));
+        return Err(invalid(localized!(archive.file_count_limit)));
     }
-    let overflow = || {
-        invalid(
-            "El tamaño total supera el límite admitido.",
-            "The total size exceeds the supported limit.",
-        )
-    };
+    let overflow = || invalid(localized!(archive.archive_size_limit));
     let mut plain = 2u64;
     for &(name_bytes, file_bytes) in files {
         if !(1..=1024).contains(&name_bytes) {
-            return Err(invalid(
-                "El nombre debe ocupar entre 1 y 1024 bytes UTF-8.",
-                "The name must be between 1 and 1,024 UTF-8 bytes.",
-            ));
+            return Err(invalid(localized!(archive.filename_length)));
         }
         plain = plain
             .checked_add(10 + name_bytes as u64)

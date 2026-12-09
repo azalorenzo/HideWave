@@ -1,3 +1,4 @@
+use crate::localized;
 use std::collections::HashSet;
 use std::fs;
 use std::io::{self, Write};
@@ -22,19 +23,15 @@ pub fn validate_destination(path: &Path) -> io::Result<()> {
 
 pub fn generate(paths: &[PathBuf], extra_entropy: &[u8]) -> io::Result<()> {
     if paths.is_empty() || paths.len() > u16::MAX as usize {
-        return Err(invalid(
-            "Selecciona entre 1 y 65535 archivos llave.",
-            "Select between 1 and 65,535 key files.",
-        ));
+        return Err(invalid(localized!(keys.key_file_count_limit)));
     }
     let mut targets = HashSet::new();
     for path in paths {
         validate_destination(path)?;
         if !targets.insert(path) {
-            return Err(invalid(
-                "La lista contiene destinos duplicados.",
-                "The list contains duplicate destinations.",
-            ));
+            return Err(invalid(localized!(
+                keys.the_list_contains_duplicate_destinations
+            )));
         }
     }
     let mut staged = Vec::with_capacity(paths.len());
@@ -126,10 +123,10 @@ fn check_name(path: &Path) -> io::Result<()> {
             .iter()
             .any(|ext| lower.ends_with(ext));
     if !safe_name(name) || blocked_name || blocked_ext || library {
-        return Err(invalid(
-            format!("El nombre o la extensión están reservados: {name:?}."),
-            format!("The name or extension is reserved: {name:?}."),
-        ));
+        return Err(invalid(localized!(
+            keys.the_name_or_extension_is_reserved,
+            name = name
+        )));
     }
     Ok(())
 }

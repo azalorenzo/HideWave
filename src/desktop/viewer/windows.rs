@@ -1,3 +1,4 @@
+use hidewave::{localized, tr};
 use std::io::{self, Cursor};
 use std::mem::{size_of, zeroed};
 use std::path::{Path, PathBuf};
@@ -23,13 +24,14 @@ use hidewave::messages::{Language, Message};
 
 const MAX_PIXELS: u64 = 12_000_000;
 
-fn issue(spanish: &'static str, english: &'static str) -> io::Error {
-    Message::new(spanish, english).error(io::ErrorKind::Other)
+fn issue(message: Message) -> io::Error {
+    message.error(io::ErrorKind::Other)
 }
 
-fn win_error(spanish: &str, english: &str) -> io::Error {
+fn win_error(message: Message) -> io::Error {
     let error = io::Error::last_os_error();
-    Message::new(format!("{spanish} {error}"), format!("{english} {error}"))
+    message
+        .map_text(|lang, message| tr!(lang, viewer.windows_error, message = message, error = error))
         .error(io::ErrorKind::Other)
 }
 
@@ -61,12 +63,7 @@ pub(super) fn show(
     let bytes = usize::try_from(entry.size)
         .ok()
         .filter(|bytes| (1..=MAX_FILE).contains(bytes))
-        .ok_or_else(|| {
-            issue(
-                "El visor admite imágenes de hasta 16 MiB.",
-                "The viewer supports images up to 16 MiB.",
-            )
-        })?;
+        .ok_or_else(|| issue(localized!(viewer.the_viewer_supports_images_up_to)))?;
     let window = Window::protected(lang)?;
     let mut quota = LockQuota::read()?;
     quota.ensure(bytes + PREVIEW_SCRATCH_BYTES)?;
@@ -100,10 +97,9 @@ impl LockQuota {
         let (mut min, mut max) = (0, 0);
         // The pseudo-handle refers to this process and both output pointers are valid.
         if unsafe { GetProcessWorkingSetSize(GetCurrentProcess(), &mut min, &mut max) } == 0 {
-            return Err(win_error(
-                "No se pudo consultar la memoria del visor.",
-                "Could not query the viewer memory limits.",
-            ));
+            return Err(win_error(localized!(
+                viewer.could_not_query_the_viewer_memory
+            )));
         }
         Ok(Self {
             min,
@@ -122,10 +118,7 @@ impl LockQuota {
             SetProcessWorkingSetSize(GetCurrentProcess(), min, self.max.max(min + 1024 * 1024))
         } == 0
         {
-            return Err(win_error(
-                "Windows no pudo reservar suficiente memoria para el visor privado.",
-                "Windows could not reserve enough memory for the private viewer.",
-            ));
+            return Err(win_error(localized!(viewer.memory_reservation_failed)));
         }
         self.current_min = min;
         Ok(())
@@ -152,18 +145,11 @@ impl Locked {
         // The committed pages are private to this object and initially zero.
         let address =
             unsafe { VirtualAlloc(null(), len, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE) };
-        let pointer = NonNull::new(address.cast()).ok_or_else(|| {
-            win_error(
-                "No se pudo asignar memoria para el visor.",
-                "Could not allocate memory for the viewer.",
-            )
-        })?;
+        let pointer = NonNull::new(address.cast())
+            .ok_or_else(|| win_error(localized!(viewer.could_not_allocate_memory_for_the)))?;
         // These pages contain no image data until VirtualLock succeeds.
         if unsafe { VirtualLock(address, len) } == 0 {
-            let error = win_error(
-                "Windows no pudo bloquear la memoria del visor privado.",
-                "Windows could not lock the private viewer memory.",
-            );
+            let error = win_error(localized!(viewer.memory_lock_failed));
             unsafe { VirtualFree(address, 0, MEM_RELEASE) };
             return Err(error);
         }
@@ -229,10 +215,7 @@ impl Bitmap {
             reader.format(),
             Some(ImageFormat::Png | ImageFormat::Jpeg | ImageFormat::WebP)
         ) {
-            return Err(issue(
-                "El contenido debe ser una imagen PNG, JPEG o WebP.",
-                "The content must be a PNG, JPEG or WebP image.",
-            ));
+            return Err(issue(localized!(viewer.the_content_must_be_a_png)));
         }
         let mut limits = Limits::default();
         limits.max_image_width = Some(8000);
@@ -243,10 +226,7 @@ impl Bitmap {
         let (width, height) = decoder.dimensions();
         let count = u64::from(width) * u64::from(height);
         if count == 0 || count > MAX_PIXELS {
-            return Err(issue(
-                "El visor admite un máximo de 12 megapíxeles.",
-                "The viewer supports up to 12 megapixels.",
-            ));
+            return Err(issue(localized!(viewer.pixel_limit)));
         }
         let count = count as usize;
         let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
@@ -262,10 +242,7 @@ impl Bitmap {
                 | ColorType::Rgb16
                 | ColorType::Rgba16
         ) {
-            return Err(issue(
-                "El visor no admite el formato de color de esta imagen.",
-                "The viewer does not support this image's color format.",
-            ));
+            return Err(issue(localized!(viewer.the_viewer_does_not_support_this)));
         }
         let source_bytes = decoder.total_bytes() as usize;
         let length = source_bytes.max(count * 4);
@@ -357,11 +334,7 @@ impl Bitmap {
 }
 
 fn image_error(error: image::ImageError) -> io::Error {
-    Message::new(
-        format!("No se pudo abrir la imagen. {error}"),
-        format!("Could not open the image. {error}"),
-    )
-    .error(io::ErrorKind::Other)
+    localized!(viewer.could_not_open_the_image, error = error).error(io::ErrorKind::Other)
 }
 
 fn convert(bytes: &mut [u8], i: usize, color: ColorType, bpp: usize) {
@@ -423,11 +396,7 @@ struct Window(HWND);
 impl Window {
     fn protected(lang: Language) -> io::Result<Self> {
         let class: Vec<u16> = "HideWavePrivateViewer".encode_utf16().chain([0]).collect();
-        let title: Vec<u16> = lang
-            .text(
-                "HideWave · Visor privado · 1: tamaño real · F: ajustar · Esc: cerrar",
-                "HideWave · Private viewer · 1: actual size · F: fit · Esc: close",
-            )
+        let title: Vec<u16> = tr!(lang, viewer.window_title)
             .encode_utf16()
             .chain([0])
             .collect();
@@ -457,10 +426,9 @@ impl Window {
                 null(),
             );
             if handle.is_null() {
-                return Err(win_error(
-                    "No se pudo crear la ventana del visor.",
-                    "Could not create the viewer window.",
-                ));
+                return Err(win_error(localized!(
+                    viewer.could_not_create_the_viewer_window
+                )));
             }
             let window = Self(handle);
             let mut actual = WDA_NONE;
@@ -468,10 +436,7 @@ impl Window {
                 || GetWindowDisplayAffinity(handle, &mut actual) == 0
                 || actual != WDA_EXCLUDEFROMCAPTURE
             {
-                return Err(issue(
-                    "Windows no confirmó la exclusión de capturas. La imagen se mantuvo cerrada.",
-                    "Windows could not confirm screen capture exclusion. The image stayed closed.",
-                ));
+                return Err(issue(localized!(viewer.capture_protection_failed)));
             }
             Ok(window)
         }
@@ -487,10 +452,9 @@ impl Window {
             let outcome = loop {
                 match GetMessageW(&mut message, null_mut(), 0, 0) {
                     -1 => {
-                        break Err(win_error(
-                            "Se interrumpió el visor privado.",
-                            "The private viewer was interrupted.",
-                        ));
+                        break Err(win_error(localized!(
+                            viewer.the_private_viewer_was_interrupted
+                        )));
                     }
                     0 => break Ok(()),
                     _ => {

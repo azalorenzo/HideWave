@@ -1,4 +1,5 @@
 use crate::messages::Message;
+use crate::{localized, tr};
 use std::env;
 use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom};
@@ -44,15 +45,9 @@ impl Format {
 
     pub(crate) fn for_output(path: &Path) -> io::Result<Self> {
         match Self::from_extension(path) {
-            Some(Self::Mp3) => Err(invalid(
-                "MP3 solo se admite como portador. Guarda el audio protegido en WAV, FLAC o APE.",
-                "MP3 can be used as carrier audio. Save protected audio in WAV, FLAC or APE.",
-            )),
+            Some(Self::Mp3) => Err(invalid(localized!(audio.mp3_input_only))),
             Some(format) => Ok(format),
-            None => Err(invalid(
-                "La salida debe tener extensión WAV, FLAC o APE.",
-                "The output must have a WAV, FLAC or APE extension.",
-            )),
+            None => Err(invalid(localized!(audio.unsupported_output_extension))),
         }
     }
 
@@ -102,17 +97,9 @@ fn open_carrier(source: &Path, mode: OpenMode) -> io::Result<Carrier> {
     let mut file = File::open(source)?;
     let format = Format::from_signature(&mut file)?
         .or_else(|| Format::from_extension(source))
-        .ok_or_else(|| {
-            invalid(
-                "Se esperaba un archivo WAV, FLAC, APE o MP3.",
-                "Expected a WAV, FLAC, APE or MP3 file.",
-            )
-        })?;
+        .ok_or_else(|| invalid(localized!(audio.unsupported_input_format)))?;
     if mode == OpenMode::Recover && format == Format::Mp3 {
-        return Err(invalid(
-            "Para recuperar archivos, abre el WAV, FLAC o APE protegido que guardó HideWave.",
-            "To recover files, open the protected WAV, FLAC or APE saved by HideWave.",
-        ));
+        return Err(invalid(localized!(audio.protected_input_required)));
     }
     if format == Format::Wav {
         let layout = wav::layout(&mut file)?;
@@ -148,21 +135,14 @@ fn open_carrier(source: &Path, mode: OpenMode) -> io::Result<Carrier> {
     } else {
         ffmpeg.args(["-f", raw_format]);
     }
-    run(
-        ffmpeg.arg(&target),
-        "decodificar el audio",
-        "decode the audio",
-    )?;
+    run(ffmpeg.arg(&target), localized!(audio.decode_audio))?;
     let mut file = File::open(target)?;
     let layout = if wav_source {
         wav::layout(&mut file)?
     } else {
         let size = file.metadata()?.len();
         if size % (u64::from(channels) * sample_width.bytes() as u64) != 0 {
-            return Err(invalid(
-                "El bloque de muestras termina en mitad de un cuadro de audio.",
-                "The sample data ends in the middle of an audio frame.",
-            ));
+            return Err(invalid(localized!(audio.incomplete_audio_frame)));
         }
         Layout {
             start: 0,
@@ -176,10 +156,7 @@ fn open_carrier(source: &Path, mode: OpenMode) -> io::Result<Carrier> {
         || layout.sample_rate != sample_rate
         || layout.sample_width != sample_width
     {
-        return Err(invalid(
-            "La decodificación cambió la frecuencia, los canales o la profundidad de bits.",
-            "Decoding changed the sample rate, channel count or bit depth.",
-        ));
+        return Err(invalid(localized!(audio.decoded_layout_changed)));
     }
     Ok(Carrier {
         file,
@@ -210,8 +187,7 @@ fn probe(input: &Path, format: Format) -> io::Result<(u16, u32, SampleWidth)> {
                 "-of",
                 "default=noprint_wrappers=1",
             ]),
-        "leer el formato de las muestras",
-        "read the sample format",
+        localized!(audio.read_sample_format),
     )?;
     let value = |key| {
         result
@@ -221,10 +197,7 @@ fn probe(input: &Path, format: Format) -> io::Result<(u16, u32, SampleWidth)> {
             .map(|(_, value)| value.trim())
     };
     if value("codec_name") != Some(format.name()) {
-        return Err(invalid(
-            "No se encontró una pista de audio del formato solicitado.",
-            "No audio track in the requested format was found.",
-        ));
+        return Err(invalid(localized!(audio.audio_track_missing)));
     }
     let bits = value("bits_per_raw_sample")
         .and_then(|bits| bits.parse::<u16>().ok())
@@ -233,12 +206,8 @@ fn probe(input: &Path, format: Format) -> io::Result<(u16, u32, SampleWidth)> {
     let sample_width = if format == Format::Mp3 {
         SampleWidth::Bits16
     } else {
-        bits.and_then(SampleWidth::from_bits).ok_or_else(|| {
-            invalid(
-                "Se requiere audio de 16 o 24 bits para conservar los datos ocultos.",
-                "16-bit or 24-bit audio is required to preserve hidden data.",
-            )
-        })?
+        bits.and_then(SampleWidth::from_bits)
+            .ok_or_else(|| invalid(localized!(audio.unsupported_bit_depth)))?
     };
     let channels = value("channels")
         .and_then(|count| count.parse::<u16>().ok())
@@ -249,12 +218,7 @@ fn probe(input: &Path, format: Format) -> io::Result<(u16, u32, SampleWidth)> {
     channels
         .zip(rate)
         .map(|(channels, rate)| (channels, rate, sample_width))
-        .ok_or_else(|| {
-            invalid(
-                "No se pudo determinar la frecuencia o los canales del audio.",
-                "Could not determine the audio sample rate or channel count.",
-            )
-        })
+        .ok_or_else(|| invalid(localized!(audio.unknown_sample_layout)))
 }
 
 fn ffmpeg() -> Command {
@@ -263,7 +227,7 @@ fn ffmpeg() -> Command {
     command
 }
 
-fn run(command: &mut Command, action_es: &str, action_en: &str) -> io::Result<String> {
+fn run(command: &mut Command, action: Message) -> io::Result<String> {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -272,11 +236,11 @@ fn run(command: &mut Command, action_es: &str, action_en: &str) -> io::Result<St
     let name = command.get_program().to_string_lossy().into_owned();
     let result = command.stdin(Stdio::null()).output().map_err(|error| {
         if error.kind() == io::ErrorKind::NotFound {
-            Message::new(
-                format!("No se encontró {name} para {action_es}."),
-                format!("{name} was not found and could not {action_en}."),
-            )
-            .error(error.kind())
+            action
+                .map_text(|lang, action| {
+                    tr!(lang, audio.tool_missing, name = name, action = action)
+                })
+                .error(error.kind())
         } else {
             error
         }
@@ -304,15 +268,19 @@ fn run(command: &mut Command, action_es: &str, action_en: &str) -> io::Result<St
             .nth(699)
             .map_or(0, |(index, _)| index);
         let detail = &report[start..];
-        return Err(Message::new(
-            format!("{name} no pudo {action_es}. {detail}")
+        return Err(action
+            .map_text(|lang, action| {
+                tr!(
+                    lang,
+                    audio.tool_failed,
+                    name = name,
+                    action = action,
+                    detail = detail
+                )
                 .trim_end()
-                .to_owned(),
-            format!("{name} could not {action_en}. {detail}")
-                .trim_end()
-                .to_owned(),
-        )
-        .error(io::ErrorKind::Other));
+                .to_owned()
+            })
+            .error(io::ErrorKind::Other));
     }
     Ok(String::from_utf8_lossy(&result.stdout).into_owned())
 }
@@ -344,9 +312,7 @@ fn ape_encoder() -> io::Result<PathBuf> {
         .chain(on_path)
         .chain(installed)
         .find(|path| path.is_file())
-        .ok_or_else(|| {
-            invalid("Para guardar APE, instala Monkey's Audio o indica su ejecutable en HIDEWAVE_MAC.", "To save APE files, install Monkey's Audio or specify its executable with HIDEWAVE_MAC.")
-        })
+        .ok_or_else(|| invalid(localized!(audio.ape_encoder_missing)))
 }
 
 pub(crate) fn publish(
@@ -362,12 +328,10 @@ pub(crate) fn publish(
             .map(|_| ())
             .map_err(|error| error.error);
     }
-    let parent = draft.path().parent().ok_or_else(|| {
-        invalid(
-            "Falta la carpeta del WAV temporal.",
-            "The temporary WAV folder is missing.",
-        )
-    })?;
+    let parent = draft
+        .path()
+        .parent()
+        .ok_or_else(|| invalid(localized!(audio.temporary_folder_missing)))?;
     let scratch = tempfile::tempdir_in(parent)?;
     let output = scratch.path().join(format!("protected.{}", format.name()));
     match format {
@@ -380,23 +344,19 @@ pub(crate) fn publish(
             if sample_width == SampleWidth::Bits24 {
                 command.args(["-sample_fmt", "s32", "-bits_per_raw_sample", "24"]);
             }
-            run(command.arg(&output), "guardar FLAC", "save FLAC")?
+            run(command.arg(&output), localized!(audio.save_flac))?
         }
         Format::Ape => run(
             Command::new(ape_encoder()?)
                 .arg(draft.path())
                 .arg(&output)
                 .arg("-c2000"),
-            "guardar APE",
-            "save APE",
+            localized!(audio.save_ape),
         )?,
         _ => unreachable!("Solo se comprimen salidas FLAC y APE"),
     };
     if Format::from_signature(&mut File::open(&output)?)? != Some(format) {
-        return Err(invalid(
-            "El codificador no produjo el formato de audio solicitado.",
-            "The encoder did not produce the requested audio format.",
-        ));
+        return Err(invalid(localized!(audio.unexpected_encoder_output)));
     }
     verify_samples(draft.as_file_mut(), open(&output)?)?;
     File::options().write(true).open(&output)?.sync_all()?;
@@ -418,10 +378,7 @@ fn verify_samples(expected: &mut File, mut actual: Carrier) -> io::Result<()> {
         actual.layout.sample_rate,
         actual.layout.sample_width,
     ) {
-        return Err(invalid(
-            "El audio comprimido cambió la longitud, los canales, la frecuencia o la profundidad de bits.",
-            "Compression changed the audio length, channel count, sample rate or bit depth.",
-        ));
+        return Err(invalid(localized!(audio.compressed_layout_changed)));
     }
     expected.seek(SeekFrom::Start(layout.start))?;
     actual.file.seek(SeekFrom::Start(actual.layout.start))?;
@@ -433,10 +390,7 @@ fn verify_samples(expected: &mut File, mut actual: Carrier) -> io::Result<()> {
         expected.read_exact(&mut a[..count])?;
         actual.file.read_exact(&mut b[..count])?;
         if a[..count] != b[..count] {
-            return Err(invalid(
-                "El audio comprimido alteró las muestras del WAV protegido.",
-                "Compression changed the protected WAV samples.",
-            ));
+            return Err(invalid(localized!(audio.compressed_samples_changed)));
         }
         left -= count as u64;
     }

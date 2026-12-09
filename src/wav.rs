@@ -1,3 +1,4 @@
+use crate::localized;
 use std::io::{self, Read, Seek, SeekFrom, Write};
 
 use crate::{embed_pcm, extract_pcm};
@@ -67,11 +68,8 @@ impl Layout {
     }
 }
 
-pub(crate) fn invalid(
-    spanish: impl Into<std::borrow::Cow<'static, str>>,
-    english: impl Into<std::borrow::Cow<'static, str>>,
-) -> io::Error {
-    crate::messages::Message::new(spanish, english).error(io::ErrorKind::InvalidData)
+pub(crate) fn invalid(message: crate::messages::Message) -> io::Error {
+    message.error(io::ErrorKind::InvalidData)
 }
 
 fn le_u16(bytes: &[u8], offset: usize) -> u16 {
@@ -92,10 +90,7 @@ fn le_u32(bytes: &[u8], offset: usize) -> u32 {
 
 fn read_format(wav: &mut impl Read, size: u64) -> io::Result<(u16, u32, u16, SampleWidth)> {
     if size < 16 {
-        return Err(invalid(
-            "El bloque de formato WAV está incompleto.",
-            "The WAV format chunk is incomplete.",
-        ));
+        return Err(invalid(localized!(wav.the_wav_format_chunk_is_incomplete)));
     }
     let mut format = [0; 40];
     wav.read_exact(&mut format[..size.min(40) as usize])?;
@@ -105,10 +100,7 @@ fn read_format(wav: &mut impl Read, size: u64) -> io::Result<(u16, u32, u16, Sam
     let alignment = le_u16(&format, 12);
     let bits = le_u16(&format, 14);
     let Some(sample_width) = SampleWidth::from_bits(bits) else {
-        return Err(invalid(
-            "Se requiere audio WAV PCM de 16 o 24 bits.",
-            "16-bit or 24-bit PCM WAV audio is required.",
-        ));
+        return Err(invalid(localized!(wav.unsupported_pcm_format)));
     };
     let pcm = encoding == 1
         || (encoding == 0xfffe
@@ -121,10 +113,7 @@ fn read_format(wav: &mut impl Read, size: u64) -> io::Result<(u16, u32, u16, Sam
         || sample_rate == 0
         || channels.checked_mul(sample_width.bytes() as u16) != Some(alignment)
     {
-        return Err(invalid(
-            "Se requiere audio WAV PCM de 16 o 24 bits.",
-            "16-bit or 24-bit PCM WAV audio is required.",
-        ));
+        return Err(invalid(localized!(wav.unsupported_pcm_format)));
     }
     Ok((channels, sample_rate, alignment, sample_width))
 }
@@ -134,32 +123,20 @@ pub fn layout(wav: &mut (impl Read + Seek)) -> io::Result<Layout> {
     let mut header = [0; 12];
     wav.read_exact(&mut header).map_err(|error| {
         if error.kind() == io::ErrorKind::UnexpectedEof {
-            invalid(
-                "Se esperaba un archivo RIFF/WAVE.",
-                "Expected a RIFF/WAVE file.",
-            )
+            invalid(localized!(wav.expected_a_riff_wave_file))
         } else {
             error
         }
     })?;
     if &header[..4] == b"RF64" {
-        return Err(invalid(
-            "Se requiere RIFF/WAV con un tamaño inferior a 4 GiB.",
-            "RIFF/WAV audio smaller than 4 GiB is required.",
-        ));
+        return Err(invalid(localized!(wav.riff_size_limit)));
     }
     if &header[..4] != b"RIFF" || &header[8..] != b"WAVE" {
-        return Err(invalid(
-            "Se esperaba un archivo RIFF/WAVE.",
-            "Expected a RIFF/WAVE file.",
-        ));
+        return Err(invalid(localized!(wav.expected_a_riff_wave_file)));
     }
     let end = 8 + u64::from(le_u32(&header, 4));
     if end < 12 || end > wav.seek(SeekFrom::End(0))? {
-        return Err(invalid(
-            "El archivo WAV está truncado.",
-            "The WAV file is truncated.",
-        ));
+        return Err(invalid(localized!(wav.the_wav_file_is_truncated)));
     }
 
     let mut offset = 12;
@@ -173,10 +150,7 @@ pub fn layout(wav: &mut (impl Read + Seek)) -> io::Result<Layout> {
         let size = u64::from(le_u32(&chunk, 4));
         offset = start + size + size % 2;
         if offset > end {
-            return Err(invalid(
-                "Un bloque WAV excede el tamaño declarado.",
-                "A WAV chunk exceeds the declared size.",
-            ));
+            return Err(invalid(localized!(wav.chunk_outside_container)));
         }
         match &chunk[..4] {
             b"fmt " if format.is_none() => format = Some(read_format(wav, size)?),
@@ -187,10 +161,7 @@ pub fn layout(wav: &mut (impl Read + Seek)) -> io::Result<Layout> {
             (format, data)
         {
             if size % u64::from(alignment) != 0 {
-                return Err(invalid(
-                    "El bloque de muestras termina en mitad de un cuadro de audio.",
-                    "The sample data ends in the middle of an audio frame.",
-                ));
+                return Err(invalid(localized!(audio.incomplete_audio_frame)));
             }
             return Ok(Layout {
                 start,
@@ -201,10 +172,7 @@ pub fn layout(wav: &mut (impl Read + Seek)) -> io::Result<Layout> {
             });
         }
     }
-    Err(invalid(
-        "Falta el bloque de formato o el de muestras.",
-        "The format or sample data chunk is missing.",
-    ))
+    Err(invalid(localized!(wav.missing_required_chunk)))
 }
 
 fn packed_range(
@@ -213,12 +181,7 @@ fn packed_range(
     samples_per_byte: usize,
     data_len: usize,
 ) -> io::Result<(u64, usize)> {
-    let outside = || {
-        invalid(
-            "Los datos ocultos exceden la capacidad del audio.",
-            "The hidden data exceeds the audio capacity.",
-        )
-    };
+    let outside = || invalid(localized!(wav.the_hidden_data_exceeds_the_audio));
     let sample_len = data_len.checked_mul(samples_per_byte).ok_or_else(outside)?;
     if sample_offset > layout.sample_count()
         || sample_len as u64 > layout.sample_count() - sample_offset
@@ -259,10 +222,9 @@ pub(crate) fn read_packed(
         samples_per_byte,
         layout.sample_width.bytes(),
     ) {
-        return Err(invalid(
-            "La calidad de audio no está soportada.",
-            "The audio quality setting is unsupported.",
-        ));
+        return Err(invalid(localized!(
+            wav.the_audio_quality_setting_is_unsupported
+        )));
     }
     Ok(())
 }
@@ -284,10 +246,9 @@ pub(crate) fn write_packed(
         samples_per_byte,
         layout.sample_width.bytes(),
     ) {
-        return Err(invalid(
-            "La calidad de audio no está soportada.",
-            "The audio quality setting is unsupported.",
-        ));
+        return Err(invalid(localized!(
+            wav.the_audio_quality_setting_is_unsupported
+        )));
     }
     wav.seek(SeekFrom::Start(position))?;
     wav.write_all(&samples)?;

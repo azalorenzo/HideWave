@@ -1,3 +1,4 @@
+use crate::localized;
 use std::collections::HashSet;
 use std::fs::File;
 use std::io::{self, Write};
@@ -37,17 +38,9 @@ impl Legacy {
     ) -> io::Result<Self> {
         let details = archive::inspect(&mut audio.file, &audio.layout)?
             .filter(|details| details.format == "DSC2")
-            .ok_or_else(|| {
-                invalid(
-                    "No se encontró un archivo HideWave o DeepSound DSC2.",
-                    "No HideWave or DeepSound DSC2 archive was found.",
-                )
-            })?;
+            .ok_or_else(|| invalid(localized!(legacy.archive_missing)))?;
         if !keys.is_empty() {
-            return Err(invalid(
-                "Los archivos llave se usan con audios HideWave.",
-                "Key files are used with HideWave audio.",
-            ));
+            return Err(invalid(localized!(legacy.key_files_are_used_with_hidewave)));
         }
         let mut start = 6 * HEADER_SAMPLES_PER_BYTE as u64;
         let cipher = if details.encrypted {
@@ -102,10 +95,7 @@ impl Legacy {
         loop {
             let line = self.read(offset, 32)?;
             if !line.starts_with(b"DSSF") {
-                return Err(invalid(
-                    "Falta la cabecera de un archivo oculto.",
-                    "A hidden file header is missing.",
-                ));
+                return Err(invalid(localized!(legacy.a_hidden_file_header_is_missing)));
             }
             let name = line[4..24]
                 .iter()
@@ -128,15 +118,12 @@ impl Legacy {
             let end = payload
                 .checked_add((size + padding + 4) * samples_per_byte)
                 .filter(|end| *end <= self.audio.layout.sample_count())
-                .ok_or_else(|| invalid("Registro DSC2 truncado.", "A DSC2 record is truncated."))?;
+                .ok_or_else(|| invalid(localized!(legacy.a_dsc2_record_is_truncated)))?;
             if !self
                 .read(end - BLOCK as u64 * samples_per_byte, BLOCK)?
                 .ends_with(b"DSSF")
             {
-                return Err(invalid(
-                    "Falta el cierre de un registro DSC2.",
-                    "A DSC2 record is missing its end marker.",
-                ));
+                return Err(invalid(localized!(legacy.missing_record_name)));
             }
             entries.push(Entry { name, size });
             self.payloads.push(payload);
@@ -189,10 +176,9 @@ fn legacy_cipher(password: &str, expected: &[u8; 20]) -> io::Result<Aes256> {
     }
     key.as_mut_slice().zeroize();
     if !bool::from(encrypted.finalize().as_slice().ct_eq(expected)) {
-        return Err(Message::authentication_error(
-            "Contraseña incorrecta.",
-            "Incorrect password.",
-        ));
+        return Err(Message::authentication_error(localized!(
+            legacy.incorrect_password
+        )));
     }
     Ok(cipher)
 }

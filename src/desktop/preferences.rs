@@ -1,4 +1,5 @@
 use eframe::egui::{self, Context};
+use hidewave::tr;
 
 use super::design;
 use hidewave::messages::Language;
@@ -120,38 +121,32 @@ impl Preferences {
         let lang = self.language(system);
         let modal = egui::Modal::new(egui::Id::new("preferences")).show(ctx, |ui| {
             ui.set_width(300.0);
-            ui.heading(lang.text("Configuración", "Settings"));
+            ui.heading(tr!(lang, settings.settings));
             ui.separator();
-            ui.label(lang.text("Idioma", "Language"));
+            ui.label(tr!(lang, settings.language));
             ui.radio_value(
                 &mut self.language,
                 LanguagePreference::System,
-                lang.text("Predeterminado del sistema", "System default"),
+                tr!(lang, settings.system_default),
             );
             ui.radio_value(&mut self.language, LanguagePreference::Spanish, "Español");
             ui.radio_value(&mut self.language, LanguagePreference::English, "English");
 
             ui.add_space(6.0);
-            ui.label(lang.text("Tema", "Theme"));
+            ui.label(tr!(lang, settings.theme));
             ui.horizontal(|ui| {
-                ui.radio_value(&mut self.theme, Theme::Dark, lang.text("Oscuro", "Dark"));
-                ui.radio_value(&mut self.theme, Theme::Light, lang.text("Claro", "Light"));
+                ui.radio_value(&mut self.theme, Theme::Dark, tr!(lang, settings.dark));
+                ui.radio_value(&mut self.theme, Theme::Light, tr!(lang, settings.light));
             });
             if let Some(error) = error {
                 ui.colored_label(
                     ui.visuals().error_fg_color,
-                    format!(
-                        "{} {error}",
-                        lang.text(
-                            "No se pudieron guardar los ajustes.",
-                            "Could not save settings."
-                        )
-                    ),
+                    tr!(lang, settings.save_error, error = error),
                 );
             }
             ui.separator();
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.button(lang.text("Cerrar", "Close")).clicked() {
+                if ui.button(tr!(lang, common.close)).clicked() {
                     ui.close();
                 }
             });
@@ -168,13 +163,8 @@ impl Preferences {
 pub fn system_language() -> Language {
     #[cfg(windows)]
     {
-        // The low ten bits are the primary language ID, independent of region.
         let language = unsafe { windows_sys::Win32::Globalization::GetUserDefaultUILanguage() };
-        if language & 0x03ff == 0x000a {
-            Language::Spanish
-        } else {
-            Language::English
-        }
+        windows_ui_language(language)
     }
     #[cfg(not(windows))]
     {
@@ -196,6 +186,16 @@ pub fn system_language() -> Language {
     }
 }
 
+#[cfg(windows)]
+fn windows_ui_language(language: u16) -> Language {
+    // The low ten bits identify the language regardless of the region.
+    if language & 0x03ff == 0x000a {
+        Language::Spanish
+    } else {
+        Language::English
+    }
+}
+
 #[cfg(any(not(windows), test))]
 fn locale_language(locale: &str) -> Language {
     if locale
@@ -212,6 +212,16 @@ fn locale_language(locale: &str) -> Language {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn system_language_supports_spanish_and_defaults_to_english() {
+        assert_eq!(windows_ui_language(0x080a), Language::Spanish); // es-MX
+        assert_eq!(windows_ui_language(0x0c0a), Language::Spanish); // es-ES
+        assert_eq!(windows_ui_language(0x0809), Language::English); // en-GB
+        assert_eq!(windows_ui_language(0x040c), Language::English); // fr-FR
+        assert_eq!(windows_ui_language(0), Language::English);
+    }
 
     #[test]
     fn preferences_persist_and_replace_existing_settings() {

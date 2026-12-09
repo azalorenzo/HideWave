@@ -1,4 +1,7 @@
+#[cfg(windows)]
+use hidewave::localized;
 use hidewave::messages::{Language, Message};
+use hidewave::tr;
 use std::path::{Path, PathBuf};
 
 pub fn pick(
@@ -9,18 +12,14 @@ pub fn pick(
 ) -> Result<Option<Vec<PathBuf>>, Message> {
     #[cfg(windows)]
     {
-        windows::pick(frame, folder, lang, assess).map_err(|error| {
-            Message::new(
-                format!("No se pudo abrir el selector de archivos. {error}"),
-                format!("Could not open the file picker. {error}"),
-            )
-        })
+        windows::pick(frame, folder, lang, assess)
+            .map_err(|error| localized!(files.could_not_open_the_file_picker, error = error))
     }
     #[cfg(not(windows))]
     {
         let result = rfd::FileDialog::new()
             .set_parent(frame)
-            .set_title(lang.text("Archivos para ocultar", "Files to hide"))
+            .set_title(tr!(lang, desktop.files_to_hide))
             .set_directory(folder)
             .pick_files();
         if let Some(paths) = &result {
@@ -78,9 +77,7 @@ mod windows {
             let _apartment = ComApartment;
             let dialog: IFileOpenDialog =
                 CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)?;
-            dialog.SetTitle(&HSTRING::from(
-                lang.text("Archivos para ocultar", "Files to hide"),
-            ))?;
+            dialog.SetTitle(&HSTRING::from(tr!(lang, desktop.files_to_hide)))?;
             dialog.SetOptions(
                 dialog.GetOptions()?
                     | FOS_ALLOWMULTISELECT
@@ -149,13 +146,7 @@ mod windows {
             let selection = unsafe { open.GetResults() }.and_then(paths);
             let message = match selection {
                 Ok(files) => (self.assess)(&files),
-                Err(error) => Err(format!(
-                    "{} {error}",
-                    self.lang.text(
-                        "No se pudo comprobar la selección.",
-                        "Could not verify the selection."
-                    )
-                )),
+                Err(error) => Err(tr!(self.lang, files.verification_error, error = error)),
             };
             if let Err(message) = message {
                 let _ = set_capacity(dialog, &message);

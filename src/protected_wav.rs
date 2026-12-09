@@ -1,3 +1,4 @@
+use crate::localized;
 use std::collections::HashSet;
 use std::fs::{self, File, Metadata};
 use std::io::{self, Read, Seek, SeekFrom, Write};
@@ -47,16 +48,16 @@ pub(crate) fn safe_name(name: &str) -> bool {
 
 pub(crate) fn check_name(name: &str, names: &mut HashSet<String>) -> io::Result<()> {
     if !safe_name(name) {
-        return Err(invalid(
-            format!("Nombre de archivo no válido: {name:?}."),
-            format!("Invalid filename: {name:?}."),
-        ));
+        return Err(invalid(localized!(
+            protected_wav.invalid_filename,
+            name = name
+        )));
     }
     if !names.insert(name.to_uppercase()) {
-        return Err(invalid(
-            format!("Nombre de archivo duplicado: {name:?}."),
-            format!("Duplicate filename: {name:?}."),
-        ));
+        return Err(invalid(localized!(
+            protected_wav.duplicate_filename,
+            name = name
+        )));
     }
     Ok(())
 }
@@ -65,9 +66,9 @@ pub(crate) fn check_target(path: &Path) -> io::Result<()> {
     match path.symlink_metadata() {
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
         Err(error) => Err(error),
-        Ok(_) => Err(crate::messages::Message::new(
-            format!("El destino ya existe: {}.", path.display()),
-            format!("The destination already exists: {}.", path.display()),
+        Ok(_) => Err(localized!(
+            protected_wav.the_destination_already_exists,
+            path = path.display()
         )
         .error(io::ErrorKind::AlreadyExists)),
     }
@@ -131,18 +132,12 @@ impl Input {
         let name = path
             .file_name()
             .and_then(|name| name.to_str())
-            .ok_or_else(|| {
-                invalid(
-                    "Se requiere un nombre de archivo UTF-8 válido.",
-                    "A valid UTF-8 filename is required.",
-                )
-            })?;
+            .ok_or_else(|| invalid(localized!(protected_wav.a_valid_utf_8_filename_is)))?;
         let info = path.metadata()?;
         if !info.is_file() {
-            return Err(invalid(
-                "La selección debe contener archivos regulares.",
-                "The selection must contain regular files.",
-            ));
+            return Err(invalid(localized!(
+                protected_wav.the_selection_must_contain_regular_files
+            )));
         }
         Ok(Self {
             path: path.into(),
@@ -154,13 +149,10 @@ impl Input {
 
     fn check(&self, info: Metadata) -> io::Result<()> {
         if !info.is_file() || info.len() != self.size || info.modified()? != self.modified {
-            return Err(invalid(
-                format!(
-                    "El archivo cambió durante la codificación: {}.",
-                    self.path.display()
-                ),
-                format!("The file changed during encoding: {}.", self.path.display()),
-            ));
+            return Err(invalid(localized!(
+                protected_wav.the_file_changed_during_encoding,
+                path = self.path.display()
+            )));
         }
         Ok(())
     }
@@ -178,10 +170,9 @@ impl Input {
 
 fn copy_exact(source: &mut impl Read, dest: &mut impl Write, size: u64) -> io::Result<()> {
     if io::copy(&mut source.take(size), dest)? != size {
-        return Err(invalid(
-            "El archivo o bloque de HideWave está truncado.",
-            "The HideWave archive or block is truncated.",
-        ));
+        return Err(invalid(localized!(
+            protected_wav.the_hidewave_archive_or_block_is
+        )));
     }
     Ok(())
 }
@@ -281,18 +272,14 @@ pub fn encode(
         .collect();
     let needed = archive::occupied_bytes(&files, quality, cipher, !key_paths.is_empty())?;
     if needed > archive::capacity_for(&layout, quality) {
-        return Err(invalid(
-            "La selección excede la capacidad del audio.",
-            "The selection exceeds the audio capacity.",
-        ));
+        return Err(invalid(localized!(
+            protected_wav.the_selection_exceeds_the_audio_capacity
+        )));
     }
     let keys = load_keys(key_paths)?;
     let password = password()?;
     if password.chars().count() < 8 {
-        return Err(invalid(
-            "Usa una contraseña de al menos 8 caracteres.",
-            "Use a password with at least 8 characters.",
-        ));
+        return Err(invalid(localized!(protected_wav.minimum_password_length)));
     }
     let header = new_header(
         archive::plaintext_bytes(&files)?,
@@ -315,10 +302,9 @@ pub fn encode(
     carrier.file.seek(SeekFrom::Start(0))?;
     io::copy(&mut carrier.file, draft.as_file_mut())?;
     if wav::layout(draft.as_file_mut())? != layout {
-        return Err(invalid(
-            "El portador cambió mientras se copiaba.",
-            "The carrier audio changed while it was being copied.",
-        ));
+        return Err(invalid(localized!(
+            protected_wav.the_carrier_audio_changed_while_it
+        )));
     }
     let offset = wav::write_packed(
         draft.as_file_mut(),
@@ -395,18 +381,11 @@ impl<'a> Decoder<'a> {
         password: impl FnOnce() -> io::Result<Zeroizing<String>>,
     ) -> io::Result<Self> {
         if usize::from(header.details.key_count) != key_paths.len() {
-            return Err(invalid(
-                format!(
-                    "Este audio requiere {} archivo(s) llave; se recibieron {}.",
-                    header.details.key_count,
-                    key_paths.len()
-                ),
-                format!(
-                    "This audio requires {} key file(s). Received {}.",
-                    header.details.key_count,
-                    key_paths.len()
-                ),
-            ));
+            return Err(invalid(localized!(
+                protected_wav.wrong_key_file_count,
+                required = header.details.key_count,
+                received = key_paths.len()
+            )));
         }
         let size = u64::from_be_bytes(header.bytes[28..36].try_into().expect("cabecera validada"));
         let samples_per_byte = header.details.quality.samples_per_byte() as u64;
@@ -418,10 +397,9 @@ impl<'a> Decoder<'a> {
             || blocks > 1u64 << 32
             || packed.is_none_or(|length| length > payload_samples / samples_per_byte)
         {
-            return Err(invalid(
-                "El tamaño declarado del archivo HideWave no cabe en el audio.",
-                "The declared HideWave archive size exceeds the audio capacity.",
-            ));
+            return Err(invalid(localized!(
+                protected_wav.the_declared_hidewave_archive_size_exceeds
+            )));
         }
         let keys = load_keys(key_paths)?;
         let cipher = AeadCipher::derive(&password()?, &keys, &header)?;
@@ -430,10 +408,9 @@ impl<'a> Decoder<'a> {
                 Block::Borrowed(&mut buffer[..PREVIEW_SCRATCH_BYTES])
             }
             Some(_) => {
-                return Err(invalid(
-                    "El búfer del visor es demasiado pequeño.",
-                    "The viewer buffer is too small.",
-                ));
+                return Err(invalid(localized!(
+                    protected_wav.the_viewer_buffer_is_too_small
+                )));
             }
             None => Block::Owned(Zeroizing::new(vec![0; PREVIEW_SCRATCH_BYTES])),
         };
@@ -490,10 +467,9 @@ impl<'a> Decoder<'a> {
 
     fn skip(&mut self, mut size: u64) -> io::Result<()> {
         if size > self.remaining() {
-            return Err(invalid(
-                "El archivo o bloque de HideWave está truncado.",
-                "The HideWave archive or block is truncated.",
-            ));
+            return Err(invalid(localized!(
+                protected_wav.the_hidewave_archive_or_block_is
+            )));
         }
         while size != 0 {
             self.refill()?;
@@ -529,10 +505,9 @@ fn read_count(source: &mut impl Read) -> io::Result<u16> {
     source.read_exact(&mut bytes)?;
     let count = u16::from_be_bytes(bytes);
     if count == 0 {
-        return Err(invalid(
-            "El archivo HideWave no contiene archivos.",
-            "The HideWave archive contains no files.",
-        ));
+        return Err(invalid(localized!(
+            protected_wav.the_hidewave_archive_contains_no_files
+        )));
     }
     Ok(count)
 }
@@ -542,25 +517,19 @@ fn read_entry(source: &mut Decoder<'_>) -> io::Result<Entry> {
     source.read_exact(&mut record)?;
     let len = u16::from_be_bytes([record[0], record[1]]) as usize;
     if !(1..=1024).contains(&len) {
-        return Err(invalid(
-            "El nombre de un archivo HideWave tiene un tamaño no válido.",
-            "A file in the HideWave archive has an invalid name length.",
-        ));
+        return Err(invalid(localized!(
+            protected_wav.a_file_in_the_hidewave_archive
+        )));
     }
     let mut name = vec![0; len];
     source.read_exact(&mut name)?;
-    let name = String::from_utf8(name).map_err(|_| {
-        invalid(
-            "El nombre de un archivo HideWave no está en UTF-8.",
-            "A filename in the HideWave archive is not UTF-8.",
-        )
-    })?;
+    let name = String::from_utf8(name)
+        .map_err(|_| invalid(localized!(protected_wav.a_filename_in_the_hidewave_archive)))?;
     let size = u64::from_be_bytes(record[2..].try_into().expect("registro validado"));
     if size > source.remaining() {
-        return Err(invalid(
-            "Un registro de HideWave excede el tamaño del archivo.",
-            "A HideWave record exceeds the archive size.",
-        ));
+        return Err(invalid(localized!(
+            protected_wav.a_hidewave_record_exceeds_the_archive
+        )));
     }
     Ok(Entry { name, size })
 }
@@ -576,10 +545,9 @@ fn authenticate(source: &mut Decoder<'_>) -> io::Result<Vec<Entry>> {
         entries.push(entry);
     }
     if source.remaining() != 0 {
-        return Err(invalid(
-            "El contenido del archivo HideWave está incompleto.",
-            "The HideWave archive contents are incomplete.",
-        ));
+        return Err(invalid(localized!(
+            protected_wav.the_hidewave_archive_contents_are_incomplete
+        )));
     }
     Ok(entries)
 }
@@ -602,17 +570,15 @@ pub fn extract(
     let entries = authenticate(&mut decoder)?;
     decoder.rewind();
     if usize::from(read_count(&mut decoder)?) != entries.len() {
-        return Err(invalid(
-            "El archivo HideWave cambió durante la extracción.",
-            "The HideWave archive changed during extraction.",
-        ));
+        return Err(invalid(localized!(
+            protected_wav.the_hidewave_archive_changed_during_extraction
+        )));
     }
     write_extracted(destination, &entries, |_, entry, target| {
         if read_entry(&mut decoder)? != *entry {
-            return Err(invalid(
-                "El archivo HideWave cambió durante la extracción.",
-                "The HideWave archive changed during extraction.",
-            ));
+            return Err(invalid(localized!(
+                protected_wav.the_hidewave_archive_changed_during_extraction
+            )));
         }
         copy_exact(&mut decoder, target, entry.size)
     })
@@ -660,18 +626,16 @@ pub fn read_preview(
     password: impl FnOnce() -> io::Result<Zeroizing<String>>,
 ) -> io::Result<()> {
     if output.len() as u64 != entry.size || scratch.len() < PREVIEW_SCRATCH_BYTES {
-        return Err(invalid(
-            "El tamaño de los búferes del visor no coincide.",
-            "The viewer buffer sizes do not match.",
-        ));
+        return Err(invalid(localized!(
+            protected_wav.the_viewer_buffer_sizes_do_not
+        )));
     }
     let mut carrier = audio::open_for_recovery(source)?;
     let header =
         archive::read_hidewave_header(&mut carrier.file, &carrier.layout)?.ok_or_else(|| {
-            invalid(
-                "El visor privado requiere un archivo HideWave JAN1–JAN4.",
-                "The private viewer requires a HideWave JAN1–JAN4 archive.",
-            )
+            invalid(localized!(
+                protected_wav.the_private_viewer_requires_a_hidewave
+            ))
         })?;
     let mut decoder = Decoder::open(carrier, header, key_paths, Some(scratch), password)?;
     let entries = authenticate(&mut decoder)?;
@@ -679,32 +643,28 @@ pub fn read_preview(
         .iter()
         .position(|candidate| candidate == entry)
         .ok_or_else(|| {
-            invalid(
-                "El archivo seleccionado ya no coincide con el contenido del audio.",
-                "The selected file no longer matches the audio contents.",
-            )
+            invalid(localized!(
+                protected_wav.the_selected_file_no_longer_matches
+            ))
         })?;
     decoder.rewind();
     if usize::from(read_count(&mut decoder)?) != entries.len() {
-        return Err(invalid(
-            "El archivo HideWave cambió durante la vista previa.",
-            "The HideWave archive changed during preview.",
-        ));
+        return Err(invalid(localized!(
+            protected_wav.the_hidewave_archive_changed_during_preview
+        )));
     }
     for previous in &entries[..index] {
         if read_entry(&mut decoder)? != *previous {
-            return Err(invalid(
-                "El archivo HideWave cambió durante la vista previa.",
-                "The HideWave archive changed during preview.",
-            ));
+            return Err(invalid(localized!(
+                protected_wav.the_hidewave_archive_changed_during_preview
+            )));
         }
         decoder.skip(previous.size)?;
     }
     if read_entry(&mut decoder)? != *entry {
-        return Err(invalid(
-            "El archivo HideWave cambió durante la vista previa.",
-            "The HideWave archive changed during preview.",
-        ));
+        return Err(invalid(localized!(
+            protected_wav.the_hidewave_archive_changed_during_preview
+        )));
     }
     if let Err(error) = decoder.read_exact(output) {
         output.zeroize();

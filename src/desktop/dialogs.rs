@@ -1,3 +1,4 @@
+use hidewave::tr;
 use std::path::PathBuf;
 use std::time::Instant;
 
@@ -73,21 +74,15 @@ impl SecretDialog {
         let saving = matches!(self.operation, Operation::Save);
         let (title, explanation, submit_label) = if saving {
             (
-                lang.text("Establece una contraseña", "Set a password"),
-                lang.text(
-                    "La necesitarás para recuperar tus archivos.",
-                    "You will need it to recover your files.",
-                ),
-                lang.text("Elegir destino", "Choose destination"),
+                tr!(lang, dialogs.set_a_password),
+                tr!(lang, dialogs.set_password_hint),
+                tr!(lang, dialogs.choose_destination),
             )
         } else {
             (
-                lang.text("Introduce la contraseña", "Enter the password"),
-                lang.text(
-                    "Usa la contraseña con la que protegiste el audio.",
-                    "Use the password you chose to protect the audio.",
-                ),
-                lang.text("Desbloquear", "Unlock"),
+                tr!(lang, dialogs.enter_the_password),
+                tr!(lang, dialogs.enter_password_hint),
+                tr!(lang, dialogs.unlock),
             )
         };
         let colors = Colors::new(ctx.style().visuals.dark_mode);
@@ -114,9 +109,9 @@ impl SecretDialog {
                     ui.horizontal(|ui| {
                         ui.spinner();
                         ui.label(if matches!(self.operation, Operation::Preview(_)) {
-                            lang.text("Abriendo el visor privado…", "Opening the private viewer…")
+                            tr!(lang, dialogs.opening_the_private_viewer)
                         } else {
-                            lang.text("Desbloqueando el audio…", "Unlocking audio…")
+                            tr!(lang, dialogs.unlocking_audio)
                         });
                     });
                     return;
@@ -126,9 +121,9 @@ impl SecretDialog {
                     ui,
                     PASSWORD_ID,
                     if saving {
-                        lang.text("Nueva contraseña", "New password")
+                        tr!(lang, dialogs.new_password)
                     } else {
-                        lang.text("Contraseña", "Password")
+                        tr!(lang, dialogs.password)
                     },
                     &mut self.password,
                     &mut self.show_password,
@@ -146,8 +141,7 @@ impl SecretDialog {
                 let mut confirmation = None;
                 if saving {
                     let long_enough = self.password.chars().count() >= 8;
-                    let guidance =
-                        lang.text("Usa al menos 8 caracteres.", "Use at least 8 characters.");
+                    let guidance = tr!(lang, dialogs.use_at_least_8_characters);
                     if self.checked_password && !long_enough {
                         ui.colored_label(ui.visuals().error_fg_color, guidance);
                     } else {
@@ -157,7 +151,7 @@ impl SecretDialog {
                     let repeat = password_field(
                         ui,
                         REPEAT_ID,
-                        lang.text("Confirma la contraseña", "Confirm password"),
+                        tr!(lang, dialogs.confirm_password),
                         &mut self.repeat,
                         &mut self.show_repeat,
                         lang,
@@ -166,10 +160,7 @@ impl SecretDialog {
                     if self.checked_repeat && *self.password != *self.repeat {
                         ui.colored_label(
                             ui.visuals().error_fg_color,
-                            lang.text(
-                                "Las contraseñas deben coincidir.",
-                                "The passwords must match.",
-                            ),
+                            tr!(lang, dialogs.the_passwords_must_match),
                         );
                     }
                     confirmation = Some(repeat.input);
@@ -194,7 +185,7 @@ impl SecretDialog {
                         ui.spacing_mut().item_spacing.x = gap;
                         cancel = ui
                             .add(
-                                egui::Button::new(lang.text("Cancelar", "Cancel"))
+                                egui::Button::new(tr!(lang, dialogs.cancel))
                                     .min_size(button_size)
                                     .corner_radius(7),
                             )
@@ -254,9 +245,9 @@ fn password_field(
     let colors = Colors::for_ui(ui);
     ui.horizontal(|ui| {
         let toggle_label = if *visible {
-            lang.text("Ocultar", "Hide")
+            tr!(lang, dialogs.hide)
         } else {
-            lang.text("Mostrar", "Show")
+            tr!(lang, dialogs.show)
         };
         let field_width = ui.available_width() - 80.0 - ui.spacing().item_spacing.x;
         let input = ui
@@ -370,11 +361,11 @@ mod password_tests {
                     .find_map(|shape| text_position(&shape.shape, label))
                     .unwrap()
             };
-            let cancel = position(lang.text("Cancelar", "Cancel"));
+            let cancel = position(tr!(lang, dialogs.cancel));
             let submit = position(if saving {
-                lang.text("Elegir destino", "Choose destination")
+                tr!(lang, dialogs.choose_destination)
             } else {
-                lang.text("Desbloquear", "Unlock")
+                tr!(lang, dialogs.unlock)
             });
             assert!(
                 (submit.x - cancel.x - 160.0).abs() < 2.0,
@@ -427,12 +418,9 @@ mod password_tests {
 pub fn save_confirmed(ctx: &Context, lang: Language) -> bool {
     egui::Modal::new(egui::Id::new("save-complete"))
         .show(ctx, |ui| {
-            ui.heading(lang.text("Audio guardado", "Audio saved"));
-            ui.label(lang.text(
-                "El audio se guardó correctamente.",
-                "The audio was saved successfully.",
-            ));
-            if ui.button(lang.text("Aceptar", "OK")).clicked() {
+            ui.heading(tr!(lang, dialogs.audio_saved));
+            ui.label(tr!(lang, dialogs.the_audio_was_saved_successfully));
+            if ui.button(tr!(lang, dialogs.ok)).clicked() {
                 ui.close();
             }
         })
@@ -466,7 +454,7 @@ impl KeyDialog {
             moves: 0,
             cells,
             entropy: Sha256::new(),
-            stem: lang.text("hidewave-llave", "hidewave-key").into(),
+            stem: tr!(lang, dialogs.hidewave_key).into(),
             extension: "key".into(),
             count: 1,
             error: None,
@@ -483,16 +471,13 @@ impl KeyDialog {
         let mut open = true;
         let mut save = false;
         let grid_width = (ctx.content_rect().width() - 48.0).min(560.0);
-        egui::Window::new(lang.text("Generar archivos llave", "Generate key files"))
+        egui::Window::new(tr!(lang, dialogs.generate_key_files))
             .open(&mut open)
             .collapsible(false)
             .resizable(false)
             .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
             .show(ctx, |ui| {
-                ui.label(lang.text(
-                    "Mueve el puntero por la cuadrícula en distintas direcciones.",
-                    "Move the pointer around the grid in different directions.",
-                ));
+                ui.label(tr!(lang, dialogs.key_generation_instructions));
                 let (grid, response) =
                     ui.allocate_exact_size(Vec2::new(grid_width, 192.0), Sense::hover());
                 if let Some(point) = response.hover_pos()
@@ -542,24 +527,20 @@ impl KeyDialog {
                 ui.add(
                     egui::ProgressBar::new((self.moves as f32 / MOVES as f32).min(1.0))
                         .fill(visuals.selection.bg_fill)
-                        .text(lang.text(
-                            format!("{} de {MOVES} movimientos", self.moves.min(MOVES)),
-                            format!("{} of {MOVES} movements", self.moves.min(MOVES)),
+                        .text(tr!(
+                            lang,
+                            dialogs.mouse_progress,
+                            count = self.moves.min(MOVES),
+                            total = MOVES
                         )),
                 );
-                ui.label(
-                    RichText::new(lang.text(
-                        "Llave de 256 bits · Aleatoriedad del sistema y del puntero",
-                        "256-bit key · System and pointer randomness",
-                    ))
-                    .color(accent),
-                );
+                ui.label(RichText::new(tr!(lang, dialogs.key_generation_strength)).color(accent));
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(lang.text("Nombre", "Name"));
+                    ui.label(tr!(lang, dialogs.name));
                     ui.add(egui::TextEdit::singleline(&mut self.stem).desired_width(160.0));
-                    ui.label(lang.text("Extensión", "Extension"));
+                    ui.label(tr!(lang, dialogs.extension));
                     ui.add(egui::TextEdit::singleline(&mut self.extension).desired_width(64.0));
-                    ui.label(lang.text("Cantidad", "Quantity"));
+                    ui.label(tr!(lang, dialogs.quantity));
                     ui.add(egui::DragValue::new(&mut self.count).range(1..=u16::MAX));
                 });
                 let valid = !self.stem.is_empty()
@@ -569,13 +550,13 @@ impl KeyDialog {
                     ui.colored_label(ui.visuals().error_fg_color, error.text(lang));
                 }
                 ui.horizontal(|ui| {
-                    if ui.button(lang.text("Cancelar", "Cancel")).clicked() {
+                    if ui.button(tr!(lang, dialogs.cancel)).clicked() {
                         self.closed = true;
                     }
                     save = ui
                         .add_enabled(
                             self.moves >= MOVES && valid,
-                            egui::Button::new(lang.text("Guardar…", "Save…")),
+                            egui::Button::new(tr!(lang, dialogs.save)),
                         )
                         .clicked();
                 });

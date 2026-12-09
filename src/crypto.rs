@@ -1,3 +1,4 @@
+use crate::localized;
 use std::fs::File;
 use std::io::{self, Read};
 use std::path::PathBuf;
@@ -16,43 +17,29 @@ const KEY_BYTES: usize = 32;
 
 pub(crate) fn load_keys(paths: &[PathBuf]) -> io::Result<Zeroizing<Vec<[u8; KEY_BYTES]>>> {
     if paths.len() > u16::MAX as usize {
-        return Err(invalid(
-            "Se admiten hasta 65535 archivos llave.",
-            "Up to 65,535 key files are supported.",
-        ));
+        return Err(invalid(localized!(crypto.key_file_count_limit)));
     }
     let mut keys = Zeroizing::new(Vec::with_capacity(paths.len()));
     for path in paths {
         let mut source = File::open(path)?;
         let info = source.metadata()?;
         if !info.is_file() || info.len() != KEY_BYTES as u64 {
-            return Err(invalid(
-                format!(
-                    "El archivo llave debe contener {KEY_BYTES} bytes: {}.",
-                    path.display()
-                ),
-                format!(
-                    "The key file must contain {KEY_BYTES} bytes: {}.",
-                    path.display()
-                ),
-            ));
+            return Err(invalid(localized!(
+                crypto.key_file_size,
+                bytes = KEY_BYTES,
+                path = path.display()
+            )));
         }
         let mut key = Zeroizing::new([0; KEY_BYTES]);
         source.read_exact(&mut *key)?;
         if source.read(&mut [0])? != 0 {
-            return Err(invalid(
-                "Un archivo llave cambió durante la lectura.",
-                "A key file changed while it was being read.",
-            ));
+            return Err(invalid(localized!(crypto.key_file_changed)));
         }
         keys.push(*key);
     }
     keys.sort_unstable();
     if keys.windows(2).any(|pair| pair[0] == pair[1]) {
-        return Err(invalid(
-            "Se proporcionó la misma llave más de una vez.",
-            "The same key file was supplied more than once.",
-        ));
+        return Err(invalid(localized!(crypto.duplicate_key_file)));
     }
     Ok(keys)
 }
@@ -68,12 +55,10 @@ const ARCHIVE_KDF_PREFIX: &[u8] = &[0x4a, 0x61, 0x6e, 0x69, 0x20];
 
 impl AeadCipher {
     pub fn derive(password: &str, keys: &[[u8; KEY_BYTES]], header: &Header) -> io::Result<Self> {
-        let cipher = header.details.cipher.ok_or_else(|| {
-            invalid(
-                "Falta el cifrado de HideWave.",
-                "The HideWave cipher is missing.",
-            )
-        })?;
+        let cipher = header
+            .details
+            .cipher
+            .ok_or_else(|| invalid(localized!(crypto.missing_cipher)))?;
         let associated_data: &[u8] = match (header.details.format, cipher) {
             ("JAN3", _) => b"JAN3 ChaCha20-Poly1305\0",
             ("JAN4", Cipher::Aes) => b"JAN4 aes-gcm\0",
@@ -82,12 +67,7 @@ impl AeadCipher {
         };
         let mut builder = ParamsBuilder::new();
         builder.m_cost(65536).t_cost(3).p_cost(4).output_len(32);
-        let derivation_error = |_| {
-            invalid(
-                "No se pudo derivar la clave Argon2id.",
-                "Could not derive the Argon2id key.",
-            )
-        };
+        let derivation_error = |_| invalid(localized!(crypto.key_derivation_failed));
         let mut domain = Vec::new();
         if !associated_data.is_empty() {
             domain.extend_from_slice(ARCHIVE_KDF_PREFIX);
@@ -129,12 +109,7 @@ impl AeadCipher {
             Self::Aes(cipher) => cipher.encrypt((&nonce).into(), payload),
             Self::ChaCha(cipher) => cipher.encrypt((&nonce).into(), payload),
         }
-        .map_err(|_| {
-            invalid(
-                "No se pudo cifrar un bloque de HideWave.",
-                "Could not encrypt a HideWave block.",
-            )
-        })
+        .map_err(|_| invalid(localized!(crypto.encryption_failed)))
     }
 
     pub fn open(&self, header: &Header, index: u32, data: &mut [u8]) -> io::Result<()> {
@@ -151,15 +126,9 @@ impl AeadCipher {
         }
         .map_err(|_| {
             if header.details.key_count > 0 {
-                Message::authentication_error(
-                    "Contraseña o archivos llave incorrectos o datos de HideWave alterados.",
-                    "Incorrect password or key files, or altered HideWave data.",
-                )
+                Message::authentication_error(localized!(crypto.keyed_authentication_failed))
             } else {
-                Message::authentication_error(
-                    "Contraseña incorrecta o datos de HideWave alterados.",
-                    "Incorrect password or altered HideWave data.",
-                )
+                Message::authentication_error(localized!(crypto.authentication_failed))
             }
         })
     }

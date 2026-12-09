@@ -7,6 +7,7 @@ mod payload_dialog;
 mod preferences;
 mod viewer;
 
+use hidewave::{localized, tr};
 use std::fs;
 use std::io::{self, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
@@ -54,10 +55,7 @@ fn main() -> eframe::Result {
             };
             if let Some(error) = warning {
                 app.notice(
-                    Message::new(
-                        format!("No se pudieron leer los ajustes. {error}"),
-                        format!("Could not read settings. {error}"),
-                    ),
+                    localized!(desktop.could_not_read_settings, error = error),
                     true,
                 );
             }
@@ -187,12 +185,9 @@ impl Default for App {
             output_format: "flac",
             occupied: Ok(0),
             can_add: false,
-            status: Message::new(
-                "Elige un audio para empezar.",
-                "Choose an audio file to get started.",
-            ),
+            status: localized!(desktop.capacity_empty),
             preferences: Preferences::default(),
-            system_language: Language::Spanish,
+            system_language: Language::English,
             settings_open: false,
             help: None,
             settings_error: None,
@@ -209,9 +204,9 @@ impl Default for App {
 
 fn quality_name(quality: Quality, lang: Language) -> &'static str {
     match quality {
-        Quality::High => lang.text("Alta", "High"),
-        Quality::Medium => lang.text("Media", "Medium"),
-        Quality::Low => lang.text("Baja", "Low"),
+        Quality::High => tr!(lang, desktop.high_quality),
+        Quality::Medium => tr!(lang, desktop.medium_quality),
+        Quality::Low => tr!(lang, desktop.low_quality),
     }
 }
 
@@ -242,14 +237,12 @@ fn filename(path: &Path) -> String {
 fn audio_dialog(page: Page, lang: Language) -> rfd::FileDialog {
     if page == Page::Hide {
         rfd::FileDialog::new().add_filter(
-            lang.text("Portadores de audio", "Carrier audio"),
+            tr!(lang, desktop.carrier_audio),
             &["wav", "flac", "ape", "mp3"],
         )
     } else {
-        rfd::FileDialog::new().add_filter(
-            lang.text("Audio protegido", "Protected audio"),
-            &["wav", "flac", "ape"],
-        )
+        rfd::FileDialog::new()
+            .add_filter(tr!(lang, desktop.protected_audio), &["wav", "flac", "ape"])
     }
 }
 
@@ -285,15 +278,9 @@ impl PayloadSelection {
         let occupied = protected_wav::measure(&files, self.quality, self.cipher, self.keyed)
             .map_err(Message::from_error)?;
         if occupied > self.capacity {
-            return Err(Message::new(
-                format!(
-                    "La selección no cabe. Faltan {}.",
-                    size(occupied - self.capacity)
-                ),
-                format!(
-                    "The selection does not fit. {} more needed.",
-                    size(occupied - self.capacity)
-                ),
+            return Err(localized!(
+                desktop.selection_too_large,
+                shortfall = size(occupied - self.capacity)
             ));
         }
         Ok((files, occupied))
@@ -308,9 +295,12 @@ impl PayloadSelection {
             size(self.capacity),
             size(self.capacity - occupied),
         );
-        Ok(lang.text(
-            format!("Ocupación total: {used} de {capacity}. Quedan {free}."),
-            format!("Total used: {used} of {capacity}. {free} remaining."),
+        Ok(tr!(
+            lang,
+            desktop.usage_summary,
+            used = used,
+            capacity = capacity,
+            free = free
         ))
     }
 }
@@ -323,7 +313,7 @@ fn payload_row(ui: &mut Ui, path: &Path, lang: Language) -> bool {
                 .on_hover_text(path.display().to_string())
         },
         |ui| {
-            let remove = ui.small_button(lang.text("Quitar", "Remove")).clicked();
+            let remove = ui.small_button(tr!(lang, desktop.remove)).clicked();
             if let Ok(info) = fs::metadata(path) {
                 ui.weak(size(info.len()));
             }
@@ -345,14 +335,8 @@ impl App {
         *self = Self {
             page,
             status: match page {
-                Page::Hide => Message::new(
-                    "Elige un audio para empezar.",
-                    "Choose an audio file to get started.",
-                ),
-                Page::Recover => Message::new(
-                    "Abre un audio protegido para recuperar archivos.",
-                    "Open protected audio to recover files.",
-                ),
+                Page::Hide => localized!(desktop.capacity_empty),
+                Page::Recover => localized!(desktop.recover_empty),
             },
             preferences: self.preferences,
             system_language: self.system_language,
@@ -394,23 +378,18 @@ impl App {
                 ctx.request_repaint_after(Duration::from_millis(100));
                 return;
             }
-            Err(mpsc::TryRecvError::Disconnected) => Err(Message::new(
-                "La operación se interrumpió.",
-                "The operation was interrupted.",
-            )
-            .error(io::ErrorKind::Other)),
+            Err(mpsc::TryRecvError::Disconnected) => {
+                Err(localized!(desktop.operation_interrupted).error(io::ErrorKind::Other))
+            }
         };
         self.job = None;
         let mut password_dialog = self.secret.take();
         match result {
             Ok(Outcome::Audio(Page::Hide, audio)) => {
                 let message = if audio.converted_mp3 {
-                    Message::new(
-                        "MP3 convertido a PCM. Guarda el resultado en WAV, FLAC o APE.",
-                        "MP3 converted to PCM. Save the result as WAV, FLAC or APE.",
-                    )
+                    localized!(desktop.mp3_converted_to_pcm)
                 } else {
-                    Message::new("Audio portador listo.", "Carrier audio ready.")
+                    localized!(desktop.carrier_audio_ready)
                 };
                 self.source = Some(audio);
                 self.refresh();
@@ -418,12 +397,9 @@ impl App {
             }
             Ok(Outcome::Audio(Page::Recover, audio)) => {
                 let message = if audio.protection.is_some() {
-                    Message::new("Audio listo para consultar.", "Audio ready to inspect.")
+                    localized!(desktop.audio_ready_to_inspect)
                 } else {
-                    Message::new(
-                        "No se encontró una cabecera de HideWave o DeepSound.",
-                        "No HideWave or DeepSound header was found.",
-                    )
+                    localized!(desktop.unrecognized_audio)
                 };
                 self.recovery = Some(audio);
                 self.recovery_keys.clear();
@@ -441,29 +417,26 @@ impl App {
             }
             Ok(Outcome::Listed(entries)) => {
                 self.notice(
-                    Message::new(
-                        format!("Archivos encontrados: {}", entries.len()),
-                        format!("Files found: {}", entries.len()),
-                    ),
+                    localized!(desktop.found_file_count, count = entries.len()),
                     false,
                 );
                 self.recovered = entries;
             }
             Ok(Outcome::Extracted(path, count)) => {
                 self.notice(
-                    Message::new(
-                        format!("{count} archivo(s) extraídos en {}", path.display()),
-                        format!("{count} file(s) extracted to {}", path.display()),
+                    localized!(
+                        desktop.extraction_complete,
+                        count = count,
+                        destination = path.display()
                     ),
                     false,
                 );
                 self.last_folder = Some(path);
             }
             Ok(Outcome::Generated(paths)) => self.add_keys(paths),
-            Ok(Outcome::PreviewClosed) => self.notice(
-                Message::new("Visor privado cerrado.", "Private viewer closed."),
-                false,
-            ),
+            Ok(Outcome::PreviewClosed) => {
+                self.notice(localized!(desktop.private_viewer_closed), false)
+            }
             Err(error) => {
                 let message = Message::from_error(error);
                 if message.is_authentication_failure()
@@ -471,10 +444,7 @@ impl App {
                 {
                     dialog.retry(message);
                     self.secret = Some(dialog);
-                    self.notice(
-                        Message::new("Audio listo para consultar.", "Audio ready to inspect."),
-                        false,
-                    );
+                    self.notice(localized!(desktop.audio_ready_to_inspect), false);
                 } else {
                     self.notice(message, true);
                 }
@@ -519,23 +489,14 @@ impl App {
 
     fn add_files(&mut self, paths: &[PathBuf]) {
         if self.source.is_none() {
-            self.notice(
-                Message::new(
-                    "Elige primero un audio portador.",
-                    "Choose a carrier audio file first.",
-                ),
-                true,
-            );
+            self.notice(localized!(desktop.carrier_required), true);
             return;
         }
         match self.payload_selection().add(paths) {
             Ok((paths, _)) => {
                 self.files = paths;
                 self.refresh();
-                self.notice(
-                    Message::new("Selección actualizada.", "Selection updated."),
-                    false,
-                );
+                self.notice(localized!(desktop.selection_updated), false);
             }
             Err(error) => self.notice(error, true),
         }
@@ -563,10 +524,7 @@ impl App {
         }
         if self.page == Page::Recover && combined.len() > required {
             self.notice(
-                Message::new(
-                    format!("Este audio requiere {required} archivo(s) llave."),
-                    format!("This audio requires {required} key file(s)."),
-                ),
+                localized!(desktop.key_files_required, required = required),
                 true,
             );
             return;
@@ -576,10 +534,7 @@ impl App {
                 *selected = combined;
                 self.recovered.clear();
                 self.refresh();
-                self.notice(
-                    Message::new("Llaves seleccionadas.", "Key files selected."),
-                    false,
-                );
+                self.notice(localized!(desktop.key_files_selected), false);
             }
             Err(error) => self.notice(Message::from_error(error), true),
         }
@@ -587,11 +542,9 @@ impl App {
 
     fn open_audio(&mut self, ctx: &Context, path: PathBuf) {
         let page = self.page;
-        self.start(
-            ctx,
-            Message::new("Analizando audio…", "Analyzing audio…"),
-            move || Preview::open(path, page).map(|audio| Outcome::Audio(page, audio)),
-        );
+        self.start(ctx, localized!(desktop.analyzing_audio), move || {
+            Preview::open(path, page).map(|audio| Outcome::Audio(page, audio))
+        });
     }
 
     fn request(&mut self, ctx: &Context, operation: Operation) {
@@ -639,10 +592,7 @@ impl App {
         );
         self.start(
             ctx,
-            Message::new(
-                "Guardando y verificando el audio…",
-                "Saving and verifying audio…",
-            ),
+            localized!(desktop.saving_and_verifying_audio),
             move || {
                 protected_wav::encode(&source, &output, &files, &keys, quality, cipher, || {
                     Ok(password)
@@ -664,12 +614,9 @@ impl App {
         let keys = self.recovery_keys.clone();
         let lang = self.language();
         let status = if matches!(operation, Operation::Preview(_)) {
-            Message::new(
-                "Visor privado · cierra la ventana de la imagen para continuar.",
-                "Private viewer · close the image window to continue.",
-            )
+            localized!(desktop.private_viewer_open)
         } else {
-            Message::new("Leyendo archivos protegidos…", "Reading protected files…")
+            localized!(desktop.reading_protected_files)
         };
         self.start(ctx, status, move || match operation {
             Operation::List => {
@@ -726,9 +673,7 @@ impl eframe::App for App {
                 }
                 if !blocked
                     && let Some(folder) = &self.last_folder
-                    && ui
-                        .small_button(lang.text("Abrir carpeta", "Open folder"))
-                        .clicked()
+                    && ui.small_button(tr!(lang, desktop.open_folder)).clicked()
                     && let Err(error) = open_folder(folder)
                 {
                     self.notice(Message::from_error(error), true);
@@ -821,14 +766,10 @@ impl eframe::App for App {
         }
         if let Some(mut dialog) = self.key_dialog.take() {
             if let Some((paths, entropy)) = dialog.show(ctx, frame, lang) {
-                self.start(
-                    ctx,
-                    Message::new("Generando archivos llave…", "Generating key files…"),
-                    move || {
-                        keys::generate(&paths, &entropy)?;
-                        Ok(Outcome::Generated(paths))
-                    },
-                );
+                self.start(ctx, localized!(desktop.generating_key_files), move || {
+                    keys::generate(&paths, &entropy)?;
+                    Ok(Outcome::Generated(paths))
+                });
             } else if !dialog.closed {
                 self.key_dialog = Some(dialog);
             }
@@ -863,11 +804,8 @@ impl App {
         let mut sections = |ui: &mut Ui| {
             ui.add_enabled_ui(!blocked, |ui| {
                 for (page, title) in [
-                    (Page::Hide, lang.text("Ocultar archivos", "Hide files")),
-                    (
-                        Page::Recover,
-                        lang.text("Recuperar archivos", "Recover files"),
-                    ),
+                    (Page::Hide, tr!(lang, common.hide_files)),
+                    (Page::Recover, tr!(lang, common.recover_files)),
                 ] {
                     if design::navigation_button(ui, title, self.page == page, wide) {
                         page_changed = self.switch_page(page);
@@ -878,13 +816,13 @@ impl App {
                 }
                 if design::navigation_button(
                     ui,
-                    lang.text("⚙  Configuración", "⚙  Settings"),
+                    tr!(lang, desktop.settings_navigation),
                     false,
                     wide,
                 ) {
                     self.settings_open = true;
                 }
-                if design::navigation_button(ui, lang.text("?  Ayuda", "?  Help"), false, wide) {
+                if design::navigation_button(ui, tr!(lang, desktop.help_navigation), false, wide) {
                     self.help = Some(help::Section::Guide);
                 }
             });
@@ -912,11 +850,8 @@ impl App {
                 design::hero(
                     ui,
                     Icon::Hide,
-                    lang.text("Protege tus archivos", "Protect your files"),
-                    lang.text(
-                        "Oculta y protege archivos dentro de un audio",
-                        "Hide and protect files inside audio",
-                    ),
+                    tr!(lang, desktop.protect_your_files),
+                    tr!(lang, desktop.hide_subtitle),
                 );
                 self.audio_panel(ctx, frame, ui);
                 workspace_layout(ui, |index, column| {
@@ -927,11 +862,7 @@ impl App {
                     }
                 });
                 design::card(ui, |ui| {
-                    design::title(
-                        ui,
-                        Icon::Shield,
-                        lang.text("Seguridad y exportación", "Security and export"),
-                    );
+                    design::title(ui, Icon::Shield, tr!(lang, desktop.security_and_export));
                     workspace_layout(ui, |index, column| {
                         if index == 0 {
                             self.export_options(column);
@@ -945,11 +876,8 @@ impl App {
                 design::hero(
                     ui,
                     Icon::Recover,
-                    lang.text("Recupera tus archivos", "Recover your files"),
-                    lang.text(
-                        "Extrae el contenido oculto de un audio protegido",
-                        "Extract hidden files from protected audio",
-                    ),
+                    tr!(lang, desktop.recover_your_files),
+                    tr!(lang, desktop.recover_subtitle),
                 );
                 self.audio_panel(ctx, frame, ui);
                 workspace_layout(ui, |index, column| {
@@ -976,19 +904,14 @@ impl App {
                     .occupied
                     .as_ref()
                     .is_ok_and(|occupied| *occupied <= self.capacity());
-            if design::primary(
-                ui,
-                lang.text("Guardar audio protegido…", "Save protected audio…"),
-                can_save,
-                true,
-            )
-            .clicked()
+            if design::primary(ui, tr!(lang, desktop.save_protected_audio), can_save, true)
+                .clicked()
             {
                 self.request(ctx, Operation::Save);
             }
         } else if design::primary(
             ui,
-            lang.text("Extraer archivos…", "Extract files…"),
+            tr!(lang, desktop.extract_files),
             self.can_recover(),
             true,
         )
@@ -1015,18 +938,10 @@ impl App {
             let colors = Colors::for_ui(ui);
             egui::Sides::new().shrink_left().truncate().show(
                 ui,
-                |ui| {
-                    design::title(
-                        ui,
-                        Icon::Audio,
-                        lang.text("Audio portador", "Carrier audio"),
-                    )
-                },
+                |ui| design::title(ui, Icon::Audio, tr!(lang, desktop.carrier_audio_heading)),
                 |ui| {
                     if preview.is_some() {
-                        choose = ui
-                            .button(lang.text("Cambiar audio…", "Change audio…"))
-                            .clicked();
+                        choose = ui.button(tr!(lang, desktop.change_audio)).clicked();
                     }
                 },
             );
@@ -1035,13 +950,16 @@ impl App {
                     .on_hover_text(audio.path.display().to_string());
                 let (rate, channels) = (audio.layout.sample_rate, audio.layout.channels);
                 let prefix = if audio.converted_mp3 {
-                    lang.text("MP3 convertido · ", "Converted MP3 · ")
+                    tr!(lang, desktop.converted_mp3_prefix)
                 } else {
                     ""
                 };
-                ui.weak(lang.text(
-                    format!("{prefix}{rate} Hz · PCM · {channels} canal(es)"),
-                    format!("{prefix}{rate} Hz · PCM · {channels} channel(s)"),
+                ui.weak(tr!(
+                    lang,
+                    desktop.sample_details,
+                    prefix = prefix,
+                    rate = rate,
+                    channels = channels
                 ));
                 let (rect, _) = ui.allocate_exact_size(
                     egui::vec2(ui.available_width(), 72.0),
@@ -1088,33 +1006,19 @@ impl App {
                         design::icon(ui, Icon::Upload, 29.0);
                         ui.label(
                             RichText::new(if hiding {
-                                lang.text(
-                                    "Arrastra tu audio aquí o haz clic para elegir",
-                                    "Drop your audio here or click to choose",
-                                )
+                                tr!(lang, desktop.drop_carrier)
                             } else {
-                                lang.text(
-                                    "Arrastra aquí el audio protegido o haz clic para elegir",
-                                    "Drop protected audio here or click to choose",
-                                )
+                                tr!(lang, desktop.drop_protected_audio)
                             })
                             .strong(),
                         );
                         ui.weak(if hiding {
-                            lang.text(
-                                "Formatos: WAV, FLAC, APE o MP3",
-                                "Formats: WAV, FLAC, APE or MP3",
-                            )
+                            tr!(lang, desktop.formats_wav_flac_ape_or_mp3)
                         } else {
-                            lang.text("Formatos: WAV, FLAC o APE", "Formats: WAV, FLAC or APE")
+                            tr!(lang, desktop.formats_wav_flac_or_ape)
                         });
-                        choose |= design::primary(
-                            ui,
-                            lang.text("Seleccionar audio…", "Select audio…"),
-                            true,
-                            false,
-                        )
-                        .clicked();
+                        choose |= design::primary(ui, tr!(lang, desktop.select_audio), true, false)
+                            .clicked();
                     },
                 );
             }
@@ -1131,36 +1035,23 @@ impl App {
         let mut remove = None;
         let area = design::card(ui, |ui| {
             ui.set_min_height(141.0);
-            design::title(
-                ui,
-                Icon::File,
-                lang.text("Archivos para ocultar", "Files to hide"),
-            );
+            design::title(ui, Icon::File, tr!(lang, desktop.files_to_hide));
             let hint = if self.source.is_none() {
-                lang.text("Selecciona primero un audio.", "Choose audio first.")
+                tr!(lang, desktop.choose_audio_first)
             } else if !self.can_add {
-                lang.text(
-                    "La selección no deja espacio para otro archivo.",
-                    "The selection leaves no room for another file.",
-                )
+                tr!(lang, desktop.add_files_capacity_hint)
             } else {
-                lang.text(
-                    "También puedes soltar archivos aquí.",
-                    "You can also drop files here.",
-                )
+                tr!(lang, desktop.drop_files_hint)
             };
             if self.files.is_empty() {
                 ui.vertical_centered(|ui| {
                     design::icon(ui, Icon::Folder, 26.0);
-                    ui.label(
-                        RichText::new(lang.text("Aún no hay archivos", "No files to hide yet"))
-                            .strong(),
-                    );
+                    ui.label(RichText::new(tr!(lang, desktop.no_files_to_hide_yet)).strong());
                     ui.weak(hint);
                     add = ui
                         .add_enabled(
                             self.can_add,
-                            egui::Button::new(lang.text("+  Agregar archivos…", "+  Add files…")),
+                            egui::Button::new(tr!(lang, desktop.add_files)),
                         )
                         .clicked();
                 });
@@ -1168,17 +1059,11 @@ impl App {
                 egui::Sides::new().show(
                     ui,
                     |ui| {
-                        ui.weak(lang.text(
-                            format!("{} seleccionados", self.files.len()),
-                            format!("{} selected", self.files.len()),
-                        ));
+                        ui.weak(tr!(lang, desktop.selected, count = self.files.len()));
                     },
                     |ui| {
                         add = ui
-                            .add_enabled(
-                                self.can_add,
-                                egui::Button::new(lang.text("+  Agregar…", "+  Add…")),
-                            )
+                            .add_enabled(self.can_add, egui::Button::new(tr!(lang, desktop.add)))
                             .clicked();
                     },
                 );
@@ -1230,28 +1115,15 @@ impl App {
             .is_some_and(|details| details.cipher.is_some());
         let mut selected = None;
         design::card(ui, |ui| {
-            design::title(
-                ui,
-                Icon::Folder,
-                lang.text("Archivos encontrados", "Files found"),
-            );
+            design::title(ui, Icon::Folder, tr!(lang, desktop.found_files_heading));
             if self.recovered.is_empty() {
                 ui.vertical_centered(|ui| {
                     design::icon(ui, Icon::Folder, 29.0);
-                    ui.label(
-                        RichText::new(lang.text("Todavía no hay archivos", "No files yet"))
-                            .strong(),
-                    );
+                    ui.label(RichText::new(tr!(lang, desktop.no_files_yet)).strong());
                     ui.weak(if self.recovery.is_none() {
-                        lang.text(
-                            "Abre un audio protegido para consultar su contenido.",
-                            "Open protected audio to inspect its contents.",
-                        )
+                        tr!(lang, desktop.open_audio_to_list)
                     } else {
-                        lang.text(
-                            "Selecciona Ver archivos para consultar el contenido.",
-                            "Select View files to inspect the contents.",
-                        )
+                        tr!(lang, desktop.list_files_hint)
                     });
                 });
             } else {
@@ -1271,10 +1143,10 @@ impl App {
                                     if can_preview
                                         && viewer::supports(&entry.name)
                                         && ui
-                                            .small_button(lang.text("Ver imagen", "View image"))
-                                            .on_hover_text(lang.text(
-                                                "Abrir en el visor privado",
-                                                "Open in the private viewer",
+                                            .small_button(tr!(lang, desktop.view_image))
+                                            .on_hover_text(tr!(
+                                                lang,
+                                                desktop.private_viewer_tooltip
                                             ))
                                             .clicked()
                                     {
@@ -1289,7 +1161,7 @@ impl App {
                 if ui
                     .add_enabled(
                         self.can_recover(),
-                        egui::Button::new(lang.text("Ver archivos", "View files")),
+                        egui::Button::new(tr!(lang, desktop.view_files)),
                     )
                     .clicked()
                 {
@@ -1307,17 +1179,15 @@ impl App {
         let old_quality = self.quality;
         design::card(ui, |ui| {
             ui.set_min_height(141.0);
-            design::title(ui, Icon::Capacity, lang.text("Capacidad", "Capacity"));
+            design::title(ui, Icon::Capacity, tr!(lang, desktop.capacity));
             match &self.occupied {
                 Ok(occupied) => {
                     let gross = self.capacity();
                     let (used, total) = (size(*occupied), size(gross));
                     ui.label(
-                        RichText::new(
-                            lang.text(format!("{used} de {total}"), format!("{used} of {total}")),
-                        )
-                        .size(21.0)
-                        .strong(),
+                        RichText::new(tr!(lang, desktop.used_of_total, used = used, total = total))
+                            .size(21.0)
+                            .strong(),
                     );
                     let colors = Colors::for_ui(ui);
                     ui.add(
@@ -1329,14 +1199,11 @@ impl App {
                         let shortfall = size(*occupied - gross);
                         ui.colored_label(
                             ui.visuals().error_fg_color,
-                            lang.text(
-                                format!("Faltan {shortfall}."),
-                                format!("{shortfall} more needed."),
-                            ),
+                            tr!(lang, desktop.more_space_needed, shortfall = shortfall),
                         );
                     } else if self.source.is_some() {
                         let free = size(gross - *occupied);
-                        ui.weak(lang.text(format!("{free} libres"), format!("{free} free")));
+                        ui.weak(tr!(lang, desktop.space_free, free = free));
                     }
                 }
                 Err(error) => {
@@ -1346,7 +1213,7 @@ impl App {
             egui::Sides::new().show(
                 ui,
                 |ui| {
-                    ui.label(lang.text("Calidad del audio", "Audio quality"));
+                    ui.label(tr!(lang, desktop.audio_quality));
                 },
                 |ui| {
                     egui::ComboBox::from_id_salt("quality")
@@ -1373,7 +1240,7 @@ impl App {
         let lang = self.language();
         design::card(ui, |ui| {
             ui.set_min_height(111.0);
-            design::title(ui, Icon::Shield, lang.text("Protección", "Protection"));
+            design::title(ui, Icon::Shield, tr!(lang, desktop.protection));
             if let Some(details) = self
                 .recovery
                 .as_ref()
@@ -1382,27 +1249,23 @@ impl App {
                 let format = details.format;
                 let quality = quality_name(details.quality, lang);
                 ui.label(
-                    RichText::new(lang.text(
-                        format!("{format} · Calidad {quality}"),
-                        format!("{format} · {quality} quality"),
+                    RichText::new(tr!(
+                        lang,
+                        desktop.format_and_quality,
+                        format = format,
+                        quality = quality
                     ))
                     .strong(),
                 );
                 ui.weak(if details.encrypted {
-                    lang.text("Requiere contraseña", "Password required")
+                    tr!(lang, desktop.password_required)
                 } else {
-                    lang.text("Sin contraseña", "No password")
+                    tr!(lang, desktop.no_password)
                 });
             } else if self.recovery.is_some() {
-                ui.weak(lang.text(
-                    "No se detectó protección compatible.",
-                    "No supported protection found.",
-                ));
+                ui.weak(tr!(lang, desktop.no_supported_protection_found));
             } else {
-                ui.weak(lang.text(
-                    "Selecciona un audio para detectar su protección.",
-                    "Select audio to detect its protection.",
-                ));
+                ui.weak(tr!(lang, desktop.protection_empty));
             }
         });
     }
@@ -1412,7 +1275,7 @@ impl App {
         let old_cipher = self.cipher;
         ui.horizontal_wrapped(|ui| {
             ui.vertical(|ui| {
-                ui.label(lang.text("Algoritmo de cifrado", "Encryption algorithm"));
+                ui.label(tr!(lang, desktop.encryption_algorithm));
                 egui::ComboBox::from_id_salt("cipher")
                     .width(146.0)
                     .selected_text(cipher_name(self.cipher))
@@ -1423,7 +1286,7 @@ impl App {
                     });
             });
             ui.vertical(|ui| {
-                ui.label(lang.text("Formato de salida", "Output format"));
+                ui.label(tr!(lang, desktop.output_format));
                 egui::ComboBox::from_id_salt("output-format")
                     .width(90.0)
                     .selected_text(self.output_format.to_ascii_uppercase())
@@ -1457,16 +1320,15 @@ impl App {
         let mut generate = false;
         let area = ui.scope(|ui| {
             ui.set_min_width(ui.available_width());
-            design::title(ui, Icon::Key, lang.text("Archivos llave", "Key files"));
+            design::title(ui, Icon::Key, tr!(lang, desktop.key_files));
             ui.weak(if is_hide {
-                lang.text(
-                    format!("{} seleccionados · Opcionales", selected.len()),
-                    format!("{} selected · Optional", selected.len()),
-                )
+                tr!(lang, desktop.optional_keys_selected, count = selected.len())
             } else {
-                lang.text(
-                    format!("{} de {} requeridos", selected.len(), required),
-                    format!("{} of {} required", selected.len(), required),
+                tr!(
+                    lang,
+                    desktop.required_keys_selected,
+                    count = selected.len(),
+                    required = required
                 )
             });
             egui::ScrollArea::vertical()
@@ -1475,7 +1337,7 @@ impl App {
                 .show(ui, |ui| {
                     for (index, key) in selected.iter().enumerate() {
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if ui.small_button(lang.text("Quitar", "Remove")).clicked() {
+                            if ui.small_button(tr!(lang, desktop.remove)).clicked() {
                                 remove = Some(index);
                             }
                             ui.with_layout(
@@ -1492,13 +1354,11 @@ impl App {
                 choose = ui
                     .add_enabled(
                         is_hide || selected.len() < required,
-                        egui::Button::new(lang.text("Elegir llaves…", "Choose key files…")),
+                        egui::Button::new(tr!(lang, desktop.choose_key_files)),
                     )
                     .clicked();
                 if is_hide {
-                    generate = ui
-                        .button(lang.text("Generar llaves…", "Generate key files…"))
-                        .clicked();
+                    generate = ui.button(tr!(lang, desktop.generate_key_files)).clicked();
                 }
             });
         });
@@ -1550,13 +1410,7 @@ impl App {
             if paths.len() == 1 {
                 self.open_audio(ctx, paths.into_iter().next().expect("un archivo"));
             } else {
-                self.notice(
-                    Message::new(
-                        "Suelta un solo audio portador.",
-                        "Drop one carrier audio file at a time.",
-                    ),
-                    true,
-                );
+                self.notice(localized!(desktop.drop_single_carrier), true);
             }
         } else {
             self.add_files(&paths);

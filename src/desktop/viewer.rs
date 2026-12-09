@@ -3,6 +3,8 @@ use std::path::{Path, PathBuf};
 
 use hidewave::messages::Language;
 use hidewave::protected_wav::Entry;
+#[cfg(not(windows))]
+use hidewave::tr;
 use zeroize::Zeroizing;
 
 pub fn supports(name: &str) -> bool {
@@ -50,10 +52,7 @@ pub fn show(
         let _ = (source, keys, entry, password);
         Err(io::Error::new(
             io::ErrorKind::Unsupported,
-            lang.text(
-                "El visor privado está disponible en Windows.",
-                "The private viewer is available on Windows.",
-            ),
+            tr!(lang, viewer.windows_only),
         ))
     }
 }
